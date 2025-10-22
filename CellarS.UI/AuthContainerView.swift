@@ -14,12 +14,26 @@ struct AuthContainerView: View {
         NavigationStack {
             VStack {
                 if showSignUp {
-                    
+                    SignUpView(showSignUp: $showSignUp)
                 } else {
                     LoginView(showSignUp: $showSignUp)
                 }
             }
-            .animation(.easeInOut, value: showSignUp)
+            .navigationTitle(showSignUp ? "Create account" : "Log In")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if showSignUp {
+                        Button {
+                            withAnimation { showSignUp = false }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

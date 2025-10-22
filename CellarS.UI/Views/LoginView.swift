@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct LoginView: View {
+    @EnvironmentObject private var auth: AuthStore
     @Binding var showSignUp: Bool
     
     @State private var email: String = ""
@@ -87,7 +88,11 @@ struct LoginView: View {
                 // Sign up link
                 HStack(spacing: 4) {
                     Text("Don't have an account?")
-                    Button("Click here") {}
+                    Button("Click here") {
+                        withAnimation {
+                            showSignUp = true
+                        }
+                    }
                 }
                 
                 // Remember Me
@@ -105,7 +110,13 @@ struct LoginView: View {
                 
                 // Log in button
                 Button {
-                    
+                    Task {
+                        do {
+                            try auth.login(email: email, password: password)
+                        } catch {
+                            self.error = error.localizedDescription
+                        }
+                    }
                 } label: {
                     Text("Log In")
                         .frame(maxWidth: .infinity)
