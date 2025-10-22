@@ -15,30 +15,112 @@ struct LoginView: View {
     @State private var error: String?
     
     var body: some View {
-        VStack(spacing: 16) {
-            Group {
-                LabeledField("Username or Email", text: $email, keyboard: .emailAddress)
-                PasswordField("Password", text: $password, showPassword: $showPassword)
-            }
-            .textInputAutocapitalization(.never)
+        ZStack {
+            // Background colour
+            Color(hex: 0xF3F1EE)
+                .ignoresSafeArea(edges: .all)
             
-            Toggle(isOn: $rememberMe) {
-                Text("Remember me on this device")
-            }
-            .font(.subheadline)
-            .tint(.blue)
-            .padding(.top, 4)
-            
-            Button(action: {}) {
-                Text("Forgot your password?")
+            VStack(spacing: 18) {
+                Spacer(minLength: 40)
+                
+                // Logo
+                VStack(spacing: 8) {
+                    Image("logo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 200, height: 200)
+                        .foregroundStyle(.orange)
+                }
+                
+                // Title
+                Text("Log In")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.blue)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                
+                // Username or Email
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Username or Email:")
+                        .font(.subheadline.bold())
+                    TextField("", text: $email)
+                        .padding(10)
+                        .background(.gray.opacity(0.2))
+                        .cornerRadius(4)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.emailAddress)
+                }
+                .padding(.horizontal)
+                
+                // Password
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Password:")
+                        .font(.subheadline.bold())
+                    HStack {
+                        Group {
+                            if showPassword {
+                                TextField("", text: $password)
+                            } else {
+                                SecureField("", text: $password)
+                            }
+                        }
+                        .padding(10)
+                        .background(.gray.opacity(0.2))
+                        .cornerRadius(4)
+                        Button {
+                            showPassword.toggle()
+                        } label: {
+                            Image(systemName: showPassword ? "eye.slash" : "eye")
+                                .foregroundStyle(.gray)
+                        }
+                    }
+                }
+                .padding(.horizontal)
+                
+                // Forgot password
+                Button("Forgot your password?") {}
                     .font(.footnote)
+                    .foregroundStyle(.gray)
+                    .padding(.top, 2)
+                
+                // Sign up link
+                HStack(spacing: 4) {
+                    Text("Don't have an account?")
+                    Button("Click here") {}
+                }
+                
+                // Remember Me
+                Toggle(isOn: $rememberMe) {
+                    Text("Remember me on this device")
+                        .font(.callout)
+                }
+                .tint(.blue)
+                .padding(.horizontal)
+                .padding(.top, 4)
+                
+                if let error {
+                    InlineError(error)
+                }
+                
+                // Log in button
+                Button {
+                    
+                } label: {
+                    Text("Log In")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(.blue)
+                        .foregroundStyle(.white)
+                        .cornerRadius(12)
+                }
+                .padding(.horizontal)
+                .padding(.top, 10)
+                
+                Spacer()
+                Spacer()
             }
-            
-            if let error {
-                InlineError(error)
-            }
+            .padding(.horizontal)
         }
-        .padding(.horizontal)
     }
 }
 
