@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct LoginView: View {
+    @Binding var showSignUp: Bool
+    
     @State private var email: String = ""
     @State private var password: String = ""
     @State private var showPassword: Bool = false
@@ -21,7 +23,6 @@ struct LoginView: View {
                 .ignoresSafeArea(edges: .all)
             
             VStack(spacing: 18) {
-                Spacer(minLength: 40)
                 
                 // Logo
                 VStack(spacing: 8) {
@@ -125,5 +126,6 @@ struct LoginView: View {
 }
 
 #Preview {
-    LoginView()
+    @Previewable @State var showSignUp: Bool = false
+    LoginView(showSignUp: $showSignUp)
 }
