@@ -41,9 +41,9 @@ struct LoginView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
                 
-                // Username or Email
+                // Email
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Username or Email:")
+                    Text("Email:")
                         .font(.subheadline.bold())
                     TextField("", text: $email)
                         .padding(10)
