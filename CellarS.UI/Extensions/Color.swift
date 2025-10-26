@@ -6,7 +6,8 @@
 //
 
 import Foundation
-import SwiftUICore
+//import SwiftUICore
+import SwiftUI
 
 extension Color {
     init(hex: Int, opacity: Double = 1) {

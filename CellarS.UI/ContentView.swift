@@ -10,6 +10,7 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var auth = AuthStore()
     
+
     var body: some View {
         Group {
             if auth.isAuthenticated {

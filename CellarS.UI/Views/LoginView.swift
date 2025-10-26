@@ -9,6 +9,7 @@ import SwiftUI
 
 struct LoginView: View {
     @EnvironmentObject private var auth: AuthStore
+
     @Binding var showSignUp: Bool
     
     @State private var email: String = ""
