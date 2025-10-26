@@ -9,9 +9,12 @@ import SwiftUI
 
 @main
 struct CellarS_UIApp: App {
+    @StateObject private var authStore = AuthStore()
+    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AuthContainerView()
+                .environmentObject(authStore)
         }
     }
 }

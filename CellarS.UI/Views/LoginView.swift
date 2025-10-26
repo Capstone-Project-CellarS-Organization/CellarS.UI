@@ -113,7 +113,7 @@ struct LoginView: View {
                 Button {
                     Task {
                         do {
-                            try auth.login(email: email, password: password)
+                            try $auth.login(email: email, password: password)
                         } catch {
                             self.error = error.localizedDescription
                         }

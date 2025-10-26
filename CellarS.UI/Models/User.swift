@@ -7,17 +7,34 @@
 
 import Foundation
 
-enum UserRole: String, CaseIterable, Identifiable {
-    case reader = "Reader"
-    case publisher = "Publisher"
-    case student = "Student"
+enum UserRole: String, CaseIterable, Identifiable, Codable{
+    case reader = "reader"
+    case publisher = "publisher"
+    case student = "student"
+    case admin = "admin"
+    case educator = "educator"
     var id: String { rawValue }
+    
+    var displayName: String {
+        switch self {
+        case  .reader: 
+            return "Reader"
+        case .publisher:
+            return "Publisher"
+        case .student:
+            return "Student"
+        case .admin:
+            return "Admin"
+        case .educator:
+            return "Educator"
+        }
+    }
 }
 
-struct User: Identifiable, Equatable {
+struct User: Identifiable, Equatable, Codable{
     var id: String = UUID().uuidString
     var name: String
     var email: String
-    var password: String
+    var password: String? = nil
     var role: UserRole
 }
