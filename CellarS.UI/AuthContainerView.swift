@@ -6,30 +6,27 @@
 //
 
 import SwiftUI
-//import SwiftUICore
 
 struct AuthContainerView: View {
+
+    @EnvironmentObject var auth: AuthStore
     @State private var showSignUp = false
-    
+
     var body: some View {
-        Group{
-            if !auth.isAuthenticated{
-                LoginView()
-            }else if let user = auth.currentUser{
-                switch user.role {
-                case .reader:
-                    ReaderRootView(user: user)
-                case .publisher:
-                    PublisherRootView(user: user)
-                case .student:
-                    StudentRootView(user: user)
-                case .admin:
-                    AdminRootView(user: user)
-                case .educator:
-                    EducatorRootView(user: user)
-                }
-            }else{
-                LoginView()
+        ZStack {
+            if auth.isAuthenticated {
+                // 已登录：进入主 Tab
+                NavigationTabView()
+                    .environmentObject(auth)
+
+            } else {
+                // 未登录：显示登录页 + 注册弹窗
+                LoginView(showSignUp: $showSignUp)
+                    .environmentObject(auth)
+                    .sheet(isPresented: $showSignUp) {
+                        SignUpView(showSignUp: $showSignUp)
+                            .environmentObject(auth)
+                    }
             }
         }
     }
@@ -37,4 +34,5 @@ struct AuthContainerView: View {
 
 #Preview {
     AuthContainerView()
+        .environmentObject(AuthStore())
 }

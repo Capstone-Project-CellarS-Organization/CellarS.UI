@@ -1,10 +1,3 @@
-//
-//  LoginView.swift
-//  CellarS.UI
-//
-//  Created by Astor Song on 2025-10-21.
-//
-
 import SwiftUI
 
 struct LoginView: View {
@@ -113,7 +106,7 @@ struct LoginView: View {
                 Button {
                     Task {
                         do {
-                            try $auth.login(email: email, password: password)
+                            try await auth.login(email: email, password: password)
                         } catch {
                             self.error = error.localizedDescription
                         }
@@ -140,4 +133,5 @@ struct LoginView: View {
 #Preview {
     @Previewable @State var showSignUp: Bool = false
     LoginView(showSignUp: $showSignUp)
+        .environmentObject(AuthStore())
 }

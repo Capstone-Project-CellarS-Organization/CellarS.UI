@@ -8,139 +8,108 @@
 import SwiftUI
 
 struct SignUpView: View {
+
+    @EnvironmentObject var auth: AuthStore
+    
     @Binding var showSignUp: Bool
-    
-    @State private var name = ""
-    @State private var email = ""
-    @State private var password = ""
-    @State private var showPassword = false
-    @State private var agreed = false
-    @State private var error: String?
-    @State private var role: UserRole = .reader
-    
+
+    @State private var name: String = ""
+    @State private var email: String = ""
+    @State private var password: String = ""
+    @State private var selectedRole: UserRole = .reader
+    @State private var acceptedTerms: Bool = false
+    @State private var errorMessage: String?
+
     var body: some View {
-        ZStack {
-            Color(hex: 0xF3F1EE)
-                .ignoresSafeArea(edges: .all)
-            
-            VStack(spacing: 16) {
-                
-                // Logo
-                VStack(spacing: 8) {
-                    Image("logo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 200, height: 200)
-                        .foregroundStyle(.orange)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+
+                //No LOGO & Title
+
+                Text("Your name:")
+                TextField("Kevin#44910", text: $name)
+                    .textFieldStyle(.roundedBorder)
+
+                Text("Your email:")
+                TextField("Kevin@gmail.com", text: $email)
+                    .keyboardType(.emailAddress)
+                    .autocapitalization(.none)
+                    .textFieldStyle(.roundedBorder)
+
+                Text("Password:")
+                SecureField("********", text: $password)
+                    .textFieldStyle(.roundedBorder)
+
+                //choose Identity
+                Text("Identity:")
+                    .padding(.top, 8)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    roleRow(.reader)
+                    roleRow(.student)
+                    roleRow(.educator)
+                    roleRow(.publisher)
                 }
-                
-                // Title
-                Text("Create account")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.blue)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                
-                // Name
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Your name:")
-                        .font(.subheadline.bold())
-                    TextField("", text: $name)
-                        .padding(10)
-                        .background(.gray.opacity(0.2))
-                        .cornerRadius(4)
-                }
-                .padding(.horizontal)
-                
-                // Email
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Your email:")
-                        .font(.subheadline.bold())
-                    TextField("", text: $email)
-                        .padding(10)
-                        .background(.gray.opacity(0.2))
-                        .cornerRadius(4)
-                        .textInputAutocapitalization(.never)
-                }
-                .padding(.horizontal)
-                
-                // Password
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Password:")
-                        .font(.subheadline.bold())
-                    HStack {
-                        Group {
-                            if showPassword {
-                                TextField("", text: $password)
-                            } else {
-                                SecureField("", text: $password)
-                            }
-                        }
-                        .padding(10)
-                        .background(.gray.opacity(0.2))
-                        .cornerRadius(4)
-                        
-                        Button {
-                            showPassword.toggle()
-                        } label: {
-                            Image(systemName: showPassword ? "eye.slash" : "eye")
-                                .foregroundStyle(.gray)
-                        }
-                    }
-                }
-                .padding(.horizontal)
-                
-                // Identity
-                VStack(alignment: .leading) {
-                    Text("Identity:")
-                        .font(.subheadline.bold())
-                    Picker("", selection: $role) {
-                        ForEach(UserRole.allCases) { role in
-                            Text(role.rawValue).tag(role)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                }
-                .padding(.horizontal)
-                
-                // Terms and conditions
-                Toggle(isOn: $agreed) {
+
+                Toggle(isOn: $acceptedTerms) {
                     Text("I have read and agree to the Terms & Conditions and Privacy Policy")
+                }
+                .padding(.top, 8)
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .foregroundColor(.red)
                         .font(.footnote)
                 }
-                .tint(.blue)
-                .padding(.horizontal)
-                .toggleStyle(.button)
-                
-                // Error
-                if let error {
-                    InlineError(error)
-                }
-                
-                // Sign up button
+
                 Button {
-                    
+                    Task {
+                        await handleSignUp()
+                    }
                 } label: {
-                     Text("Sign up")
+                    Text("Sign Up")
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(.blue)
-                        .foregroundStyle(.white)
-                        .cornerRadius(12)
+                        .padding()
+                        .background(acceptedTerms ? Color.blue : Color.gray)
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
                 }
-                .padding(.horizontal)
-                .padding(.top, 10)
-                
-                Spacer()
+                .disabled(!acceptedTerms)
+
+                // Already have an account? Log In...
                 Spacer()
             }
-            .padding(.horizontal)
+            .padding()
+        }
+    }
+
+    // “radio button”
+    @ViewBuilder
+    private func roleRow(_ role: UserRole) -> some View {
+        HStack {
+            Image(systemName: selectedRole == role ? "largecircle.fill.circle" : "circle")
+            Text(role.displayName)
+        }
+        .onTapGesture {
+            selectedRole = role
+        }
+    }
+
+    private func handleSignUp() async {
+        guard acceptedTerms else {
+            errorMessage = "Please accept Terms & Conditions first."
+            return
+        }
+
+        do {
+            try await auth.signUp(
+                name: name,
+                email: email,
+                password: password,
+                role: selectedRole
+            )
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }
-
-#Preview {
-    @Previewable @State var showSignUp: Bool = true
-    SignUpView(showSignUp: $showSignUp)
-}
-

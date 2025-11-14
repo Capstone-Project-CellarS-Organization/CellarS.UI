@@ -13,6 +13,7 @@ enum UserRole: String, CaseIterable, Identifiable, Codable{
     case student = "student"
     case admin = "admin"
     case educator = "educator"
+    
     var id: String { rawValue }
     
     var displayName: String {
@@ -33,8 +34,8 @@ enum UserRole: String, CaseIterable, Identifiable, Codable{
 
 struct User: Identifiable, Equatable, Codable{
     var id: String = UUID().uuidString
-    var name: String
-    var email: String
+    let name: String
+    let email: String
     var password: String? = nil
-    var role: UserRole
+    let role: UserRole
 }

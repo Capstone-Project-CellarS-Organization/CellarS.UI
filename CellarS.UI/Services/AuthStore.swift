@@ -2,59 +2,93 @@
 //  AuthStore.swift
 //  CellarS.UI
 //
-//  Created by Astor Song on 2025-10-21.
-//
 
 import Foundation
 import SwiftUI
 
-
 @MainActor
 final class AuthStore: ObservableObject {
+
     // MARK: - Public State
-    /// Determine whether you are logged in based on token / currentUser
+
+    /// 是否已登录
     @Published var isAuthenticated: Bool = false
 
-    /// Currently logged in user, use own User model
+    /// 当前登录用户
     @Published var currentUser: User?
 
-    // MARK: - Tokens（仅在内存中使用）
+    // MARK: - Cognito Client
+    private let cognitoClient: CognitoClient
+
+    // MARK: - Tokens in Memory
     private(set) var idToken: String?
     private(set) var accessToken: String?
     private(set) var refreshToken: String?
-    
+
     // MARK: - Init
-    init() {
+    init(cognitoClient: CognitoClient = .shared) {
+        self.cognitoClient = cognitoClient
         loadFromKeychainIfPossible()
     }
-    
-    // MARK: - Error
-    enum AuthError: LocalizedError {
-        case message(String)
-        var errorDescription: String? {
-            switch self {
-            case .message(let m):
-                return m
-            }
-        }
+
+    // MARK: - Sign Up
+    func signUp(
+        name: String,
+        email: String,
+        password: String,
+        role: UserRole
+    ) async throws {
+
+        let attributes: [String: String] = [
+            "email": email,
+            "name": name,
+            "custom:role": role.rawValue
+        ]
+
+        // 调 CognitoClient（未来可实现真实注册）
+        try await cognitoClient.signUp(
+            username: email,
+            password: password,
+            userAttributes: attributes
+        )
     }
 
-    // MARK: - Cognito Token entrance
-    /// Hosted UI login is successful and you get the token from /oauth2/token
-    func handleTokens(idToken: String, accessToken: String, refreshToken: String?) {
+    // MARK: - Login (Temporary placeholder)
+    func login(email: String, password: String) async throws {
+
+        // ================================
+        // ⚠️ 占位登录逻辑（先让 UI 可以跑起来）
+        // ================================
+        let fakeUser = User(
+            id: UUID().uuidString,
+            name: email,
+            email: email,
+            role: .reader        // 默认 reader
+        )
+
+        self.currentUser = fakeUser
+        self.isAuthenticated = true
+    }
+
+    // MARK: - Handle Tokens (For real Cognito flow)
+    func handleTokens(
+        idToken: String,
+        accessToken: String,
+        refreshToken: String?
+    ) {
+
         self.idToken = idToken
         self.accessToken = accessToken
         self.refreshToken = refreshToken
 
-        // Parse User from idToken
-        if let user = User.from(idToken: idToken) {
+        // 使用 JWTHelper 解析用户
+        if let user = JWTHelper.userFromIdToken(idToken) {
             self.currentUser = user
         } else {
-            // When parsing fails, throw an error or give a default user
             self.currentUser = nil
         }
 
-        // Save to Keychain（token + user）
+        // 保存 token
         KeychainHelper.save(
             service: KeychainKeys.service,
             account: KeychainKeys.idTokenAccount,
@@ -75,6 +109,7 @@ final class AuthStore: ObservableObject {
             )
         }
 
+        // 保存用户
         if let user = currentUser,
            let userData = try? JSONEncoder().encode(user) {
             KeychainHelper.save(
@@ -84,22 +119,20 @@ final class AuthStore: ObservableObject {
             )
         }
 
-        // Update login status
         self.isAuthenticated = (self.currentUser != nil)
     }
 
-    // MARK: - Restore Session from Keychain
+    // MARK: - Load Keychain Session
     private func loadFromKeychainIfPossible() {
-        // Read token
+
+        // 读取 token
         guard
             let idData = KeychainHelper.read(
                 service: KeychainKeys.service,
-                account: KeychainKeys.idTokenAccount
-            ),
+                account: KeychainKeys.idTokenAccount),
             let accessData = KeychainHelper.read(
                 service: KeychainKeys.service,
-                account: KeychainKeys.accessTokenAccount
-            )
+                account: KeychainKeys.accessTokenAccount)
         else {
             self.isAuthenticated = false
             self.currentUser = nil
@@ -111,46 +144,29 @@ final class AuthStore: ObservableObject {
 
         if let refreshData = KeychainHelper.read(
             service: KeychainKeys.service,
-            account: KeychainKeys.refreshTokenAccount
-        ) {
+            account: KeychainKeys.refreshTokenAccount) {
             self.refreshToken = String(data: refreshData, encoding: .utf8)
         }
 
-        // Read User
+        // 读取用户
         if let userData = KeychainHelper.read(
             service: KeychainKeys.service,
-            account: KeychainKeys.userAccount
-        ),
+            account: KeychainKeys.userAccount),
            let user = try? JSONDecoder().decode(User.self, from: userData) {
             self.currentUser = user
         }
 
-        // Set login status
         self.isAuthenticated = (self.accessToken != nil && self.currentUser != nil)
     }
 
     // MARK: - Sign Out
     func signOut() {
 
-        // clean Keychain
-        KeychainHelper.delete(
-            service: KeychainKeys.service,
-            account: KeychainKeys.idTokenAccount
-        )
-        KeychainHelper.delete(
-            service: KeychainKeys.service,
-            account: KeychainKeys.accessTokenAccount
-        )
-        KeychainHelper.delete(
-            service: KeychainKeys.service,
-            account: KeychainKeys.refreshTokenAccount
-        )
-        KeychainHelper.delete(
-            service: KeychainKeys.service,
-            account: KeychainKeys.userAccount
-        )
+        KeychainHelper.delete(service: KeychainKeys.service, account: KeychainKeys.idTokenAccount)
+        KeychainHelper.delete(service: KeychainKeys.service, account: KeychainKeys.accessTokenAccount)
+        KeychainHelper.delete(service: KeychainKeys.service, account: KeychainKeys.refreshTokenAccount)
+        KeychainHelper.delete(service: KeychainKeys.service, account: KeychainKeys.userAccount)
 
-        // Clear memory
         self.idToken = nil
         self.accessToken = nil
         self.refreshToken = nil
@@ -158,12 +174,9 @@ final class AuthStore: ObservableObject {
         self.isAuthenticated = false
     }
 
-    // MARK: - Get Authorization header
-    /// Use this header when requesting the ASP.NET Core API
+    // MARK: - Header for API
     var authorizationHeader: [String: String]? {
         guard let accessToken else { return nil }
         return ["Authorization": "Bearer \(accessToken)"]
     }
 }
-
- 
