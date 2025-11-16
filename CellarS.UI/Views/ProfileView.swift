@@ -157,11 +157,7 @@ struct ProfileView: View {
                 }
                 .toolbar(content: {
                     ToolbarItem(placement: .topBarTrailing, content: {
-                        Button(action: {
-                            withAnimation(.easeInOut) {
-                                showSettings.toggle()
-                            }
-                        }) {
+                        NavigationLink(destination: SettingsView()) {
                             Image(systemName: "gearshape")
                         }
                     })
