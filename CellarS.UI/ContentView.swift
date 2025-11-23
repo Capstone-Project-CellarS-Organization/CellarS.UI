@@ -14,7 +14,16 @@ struct ContentView: View {
     var body: some View {
         Group {
             if auth.isAuthenticated {
-                NavigationTabView()
+                switch auth.currentUser?.role {
+                case .reader:
+                    ReaderNavigationTabView()
+                case .publisher:
+                    PublisherNavigationTabView()
+                case .admin:
+                    AdminNavigationTabView()
+                default:
+                    ReaderNavigationTabView()
+                }
             } else {
                 AuthContainerView()
             }

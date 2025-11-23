@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct NavigationTabView: View {
+struct ReaderNavigationTabView: View {
     var body: some View {
         TabView {
             Tab("Home", systemImage: "house") {
@@ -27,5 +27,5 @@ struct NavigationTabView: View {
 }
 
 #Preview {
-    NavigationTabView()
+    ReaderNavigationTabView()
 }

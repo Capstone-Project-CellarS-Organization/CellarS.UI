@@ -95,7 +95,7 @@ struct SignUpView: View {
                     Text("Identity:")
                         .font(.subheadline.bold())
                     Picker("", selection: $role) {
-                        ForEach(UserRole.allCases) { role in
+                        ForEach(UserRole.allCases.filter { $0 != .admin }) { role in
                             Text(role.rawValue).tag(role)
                         }
                     }

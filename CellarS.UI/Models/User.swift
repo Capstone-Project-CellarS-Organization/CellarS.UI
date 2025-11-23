@@ -10,7 +10,7 @@ import Foundation
 enum UserRole: String, CaseIterable, Identifiable {
     case reader = "Reader"
     case publisher = "Publisher"
-    case student = "Student"
+    case admin = "Admin"
     var id: String { rawValue }
 }
 
