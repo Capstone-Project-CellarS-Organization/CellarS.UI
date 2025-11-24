@@ -7,7 +7,8 @@
 
 import Foundation
 
-struct Book: Identifiable {
+//added hashable for student and educator freach struct AA
+struct Book: Identifiable, Hashable {
     var id: String = UUID().uuidString
     var title: String
     var author: String

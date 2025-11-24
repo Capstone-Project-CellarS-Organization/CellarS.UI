@@ -17,6 +17,10 @@ struct ContentView: View {
                 switch auth.currentUser?.role {
                 case .reader:
                     ReaderNavigationTabView()
+                case .student:
+                    StudentNavigationTabView()
+                case .educator:
+                    EducatorNavigationTabView()
                 case .publisher:
                     PublisherNavigationTabView()
                 case .admin:

@@ -16,7 +16,9 @@ final class AuthStore: ObservableObject {
     @Published private var users: [User] = [
         .init(name: "Kelvin", email: "kelvin@gmail.com", password: "Passw0rd!", role: .reader),
         .init(name: "Anna", email: "anna@gmail.com", password: "Password1", role: .publisher),
-        .init(name: "Admin", email: "admin@gmail.com", password: "Admin123", role: .admin)
+        .init(name: "Admin", email: "admin@gmail.com", password: "Admin123", role: .admin),
+        .init(name: "Layla Student", email: "student@gmail.com", password: "Student123", role: .student),
+        .init(name: "Maya Educator", email: "educator@gmail.com", password: "Educator123", role: .educator)
     ]
 
     func login(email: String, password: String) throws {

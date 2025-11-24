@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct SignUpView: View {
+    //Injecting AuthStore into SignupView (Revised:)
+    @EnvironmentObject private var auth: AuthStore
     @Binding var showSignUp: Bool
     
     @State private var name = ""

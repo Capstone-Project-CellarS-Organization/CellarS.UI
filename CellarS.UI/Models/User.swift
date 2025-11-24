@@ -11,6 +11,8 @@ enum UserRole: String, CaseIterable, Identifiable {
     case reader = "Reader"
     case publisher = "Publisher"
     case admin = "Admin"
+    case student = "Student" //AA Revision so that the student views work
+    case educator = "Educator" //AA Revision so Educator Views work
     var id: String { rawValue }
 }
 
