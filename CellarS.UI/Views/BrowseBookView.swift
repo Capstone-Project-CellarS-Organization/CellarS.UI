@@ -57,29 +57,34 @@ struct BrowseBooksView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 10) {
-                Picker("", selection: $scope) {
-                    ForEach(Scope.allCases) { s in
-                        Text(s.rawValue).tag(s)
+            ZStack {
+                Color(hex: 0xB7F9F5)
+                    .edgesIgnoringSafeArea(.top)
+                
+                VStack(spacing: 10) {
+                    Picker("", selection: $scope) {
+                        ForEach(Scope.allCases) { s in
+                            Text(s.rawValue).tag(s)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-
-                TextField("Search books, authors, genres", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                    .pickerStyle(.segmented)
                     .padding(.horizontal)
-
-                List(filtered, id: \.id) { book in
-                    NavigationLink {
-                        BookDetailView(book: book)
-                    } label: {
-                        BookListItem(book: book)
+                    
+                    TextField("Search books, authors, genres", text: $query)
+                        .textFieldStyle(.roundedBorder)
+                        .padding(.horizontal)
+                    
+                    List(filtered, id: \.id) { book in
+                        NavigationLink {
+                            BookDetailView(book: book)
+                        } label: {
+                            BookListItem(book: book)
+                        }
                     }
+                    .listStyle(.plain)
                 }
-                .listStyle(.plain)
+                .navigationTitle("Browse")
             }
-            .navigationTitle("Browse")
         }
     }
 }
