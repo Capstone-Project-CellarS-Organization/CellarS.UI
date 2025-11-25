@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ProfileView: View {
     @State private var showSettings = false
+    @EnvironmentObject var auth: AuthStore
     
     var body: some View {
         NavigationStack {
@@ -153,6 +154,19 @@ struct ProfileView: View {
                         }
                         .padding(.top, 10)
                         .padding(.leading, 20)
+                        
+                        Button {
+                            auth.signOut()
+                        } label: {
+                            Text("Sign Out")
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Color.red.opacity(0.9))
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
+                        }
+                        .padding(.horizontal)
+                        .padding(.bottom, 16)
                     }
                 }
                 .toolbar(content: {

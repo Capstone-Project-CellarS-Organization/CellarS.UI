@@ -10,106 +10,136 @@ import SwiftUI
 struct SignUpView: View {
 
     @EnvironmentObject var auth: AuthStore
-    
     @Binding var showSignUp: Bool
 
-    @State private var name: String = ""
-    @State private var email: String = ""
-    @State private var password: String = ""
     @State private var selectedRole: UserRole = .reader
     @State private var acceptedTerms: Bool = false
     @State private var errorMessage: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
 
-                //No LOGO & Title
-
-                Text("Your name:")
-                TextField("Kevin#44910", text: $name)
-                    .textFieldStyle(.roundedBorder)
-
-                Text("Your email:")
-                TextField("Kevin@gmail.com", text: $email)
-                    .keyboardType(.emailAddress)
-                    .autocapitalization(.none)
-                    .textFieldStyle(.roundedBorder)
-
-                Text("Password:")
-                SecureField("********", text: $password)
-                    .textFieldStyle(.roundedBorder)
-
-                //choose Identity
-                Text("Identity:")
-                    .padding(.top, 8)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    roleRow(.reader)
-                    roleRow(.student)
-                    roleRow(.educator)
-                    roleRow(.publisher)
-                }
-
-                Toggle(isOn: $acceptedTerms) {
-                    Text("I have read and agree to the Terms & Conditions and Privacy Policy")
-                }
-                .padding(.top, 8)
-
-                if let errorMessage {
-                    Text(errorMessage)
-                        .foregroundColor(.red)
-                        .font(.footnote)
-                }
-
-                Button {
-                    Task {
-                        await handleSignUp()
+                    // Title Description
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Create your CellarS account")
+                            .font(.title3.bold())
+                        Text("Choose how you’ll use CellarS. Your identity helps us tailor the reading experience and features you see.")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
                     }
-                } label: {
-                    Text("Sign Up")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(acceptedTerms ? Color.blue : Color.gray)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
-                }
-                .disabled(!acceptedTerms)
 
-                // Already have an account? Log In...
+                    // Identity Section
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Identity")
+                            .font(.headline)
+
+                        roleCard(.reader,
+                                 description: "Discover and enjoy books for personal reading.")
+                        roleCard(.student,
+                                 description: "Track your course readings and study materials.")
+                        roleCard(.educator,
+                                 description: "Manage class reading lists and share materials.")
+                        roleCard(.publisher,
+                                 description: "Upload and manage titles for your readers.")
+                    }
+
+                    // Terms
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(isOn: $acceptedTerms) {
+                            Text("I have read and agree to the Terms & Conditions and Privacy Policy.")
+                        }
+                        .font(.footnote)
+                        .tint(.blue)
+
+                        Text("You can change your preferences later in Settings.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .foregroundColor(.red)
+                            .font(.footnote)
+                    }
+
+                    // Sign Up buttom
+                    Button {
+                        handleSignUpButtonTapped()
+                    } label: {
+                        Text("Sign Up")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(acceptedTerms ? Color.blue : Color.gray.opacity(0.4))
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                    .disabled(!acceptedTerms)
+
+                    Spacer()
+                }
+                .padding(20)
+            }
+            .navigationTitle("Sign Up")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    // MARK: - Role card
+
+    @ViewBuilder
+    private func roleCard(_ role: UserRole, description: String) -> some View {
+        let isSelected = (selectedRole == role)
+
+        Button {
+            selectedRole = role
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.title3)
+                    .foregroundColor(isSelected ? .blue : .secondary)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(role.displayName)
+                        .font(.subheadline.bold())
+                    Text(description)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+
                 Spacer()
             }
-            .padding()
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(isSelected ? Color.blue.opacity(0.08) : Color.gray.opacity(0.08))
+            )
         }
+        .buttonStyle(.plain)
     }
 
-    // “radio button”
-    @ViewBuilder
-    private func roleRow(_ role: UserRole) -> some View {
-        HStack {
-            Image(systemName: selectedRole == role ? "largecircle.fill.circle" : "circle")
-            Text(role.displayName)
-        }
-        .onTapGesture {
-            selectedRole = role
-        }
-    }
+    // MARK: - Action
 
-    private func handleSignUp() async {
+    private func handleSignUpButtonTapped() {
         guard acceptedTerms else {
-            errorMessage = "Please accept Terms & Conditions first."
+            errorMessage = "Please accept the Terms & Conditions first."
             return
         }
 
-        do {
-            try await auth.signUp(
-                name: name,
-                email: email,
-                password: password,
-                role: selectedRole
-            )
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        // Store the role in AuthStore
+        auth.pendingRole = selectedRole
+
+        // Open the Cognito registration page
+        auth.startSignUpHostedUI()
+
+        // Close the current pop-up window
+        showSignUp = false
     }
+}
+
+#Preview {
+    @Previewable @State var show = true
+    SignUpView(showSignUp: $show)
+        .environmentObject(AuthStore())
 }

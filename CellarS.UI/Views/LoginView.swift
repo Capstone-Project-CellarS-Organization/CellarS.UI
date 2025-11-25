@@ -2,136 +2,65 @@ import SwiftUI
 
 struct LoginView: View {
     @EnvironmentObject private var auth: AuthStore
-
     @Binding var showSignUp: Bool
-    
-    @State private var email: String = ""
-    @State private var password: String = ""
-    @State private var showPassword: Bool = false
-    @State private var rememberMe: Bool = false
-    @State private var error: String?
     
     var body: some View {
         ZStack {
-            // Background colour
             Color(hex: 0xF3F1EE)
-                .ignoresSafeArea(edges: .all)
+                .ignoresSafeArea()
             
-            VStack(spacing: 18) {
-                
-                // Logo
-                VStack(spacing: 8) {
+            VStack(spacing: 24) {
+                // Logo + title
+                VStack(spacing: 12) {
                     Image("logo")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 200, height: 200)
-                        .foregroundStyle(.orange)
+                        .frame(width: 300, height: 300)
+                    
+                    Text("Welcome to CellarS")
+                        .font(.title.bold())
+                    
+                    Text("Sign in to continue exploring your library, track your reading, and discover new books.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
                 }
+                .padding(.top, 40)
                 
-                // Title
-                Text("Log In")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.blue)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
+                Spacer()
                 
-                // Email
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Email:")
-                        .font(.subheadline.bold())
-                    TextField("", text: $email)
-                        .padding(10)
-                        .background(.gray.opacity(0.2))
-                        .cornerRadius(4)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.emailAddress)
+                // Log in button
+                Button {
+                    auth.startLoginHostedUI()
+                } label: {
+                    Text("Log In")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.blue)
+                        .foregroundColor(.white)
+                        .cornerRadius(15)
                 }
-                .padding(.horizontal)
-                
-                // Password
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Password:")
-                        .font(.subheadline.bold())
-                    HStack {
-                        Group {
-                            if showPassword {
-                                TextField("", text: $password)
-                            } else {
-                                SecureField("", text: $password)
-                            }
-                        }
-                        .padding(10)
-                        .background(.gray.opacity(0.2))
-                        .cornerRadius(4)
-                        Button {
-                            showPassword.toggle()
-                        } label: {
-                            Image(systemName: showPassword ? "eye.slash" : "eye")
-                                .foregroundStyle(.gray)
-                        }
-                    }
-                }
-                .padding(.horizontal)
-                
-                // Forgot password
-                Button("Forgot your password?") {}
-                    .font(.footnote)
-                    .foregroundStyle(.gray)
-                    .padding(.top, 2)
+                .padding(.horizontal, 24)
                 
                 // Sign up link
                 HStack(spacing: 4) {
                     Text("Don't have an account?")
+                        .foregroundColor(.secondary)
                     Button("Click here") {
-                        withAnimation {
-                            showSignUp = true
-                        }
+                        showSignUp = true
                     }
                 }
+                .font(.subheadline)
                 
-                // Remember Me
-                Toggle(isOn: $rememberMe) {
-                    Text("Remember me on this device")
-                        .font(.callout)
-                }
-                .tint(.blue)
-                .padding(.horizontal)
-                .padding(.top, 4)
-                
-                if let error {
-                    InlineError(error)
-                }
-                
-                // Log in button
-                Button {
-                    Task {
-                        do {
-                            try await auth.login(email: email, password: password)
-                        } catch {
-                            self.error = error.localizedDescription
-                        }
-                    }
-                } label: {
-                    Text("Log In")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(.blue)
-                        .foregroundStyle(.white)
-                        .cornerRadius(12)
-                }
-                .padding(.horizontal)
-                .padding(.top, 10)
-                
-                Spacer()
                 Spacer()
             }
-            .padding(.horizontal)
         }
     }
 }
 
 #Preview {
-    @Previewable @State var showSignUp: Bool = false
+    @Previewable @State var showSignUp = false
     LoginView(showSignUp: $showSignUp)
         .environmentObject(AuthStore())
 }

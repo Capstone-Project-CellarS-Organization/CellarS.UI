@@ -15,6 +15,11 @@ struct CellarS_UIApp: App {
         WindowGroup {
             AuthContainerView()
                 .environmentObject(authStore)
+                .onOpenURL {url in
+                    Task{
+                        await authStore.handleHostedAuthCallback(url: url)
+                    }
+                }
         }
     }
 }
