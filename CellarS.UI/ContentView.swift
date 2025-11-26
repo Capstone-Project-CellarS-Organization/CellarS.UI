@@ -7,21 +7,27 @@
 
 import SwiftUI
 
-struct ContentView: View {
-    @StateObject private var auth = AuthStore()
-    
+//struct ContentView: View {
+    //@StateObject private var auth = AuthStore()
 
+    //var body: some View {
+        //Group {
+            //if auth.isAuthenticated {
+                //NavigationTabView()
+            //} else {
+                //AuthContainerView()
+            //}
+        //}
+        //.environmentObject(auth)
+    //}
+//}
+
+struct ContentView: View {
     var body: some View {
-        Group {
-            if auth.isAuthenticated {
-                NavigationTabView()
-            } else {
-                AuthContainerView()
-            }
-        }
-        .environmentObject(auth)
+        ReadingView()
     }
 }
+
 
 #Preview {
     ContentView()

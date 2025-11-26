@@ -60,7 +60,6 @@ final class AuthStore: NSObject, ObservableObject {
 
     /// Open the Cognito registration page (Sign up in the Hosted UI).
     func startSignUpHostedUI() {
-        // 你目前用 /signup 已经可以正常工作，就保持不变
         openHostedUI(path: "/signup")
     }
 
@@ -189,8 +188,7 @@ final class AuthStore: NSObject, ObservableObject {
         role: UserRole
     ) async throws {
 
-        // 在 Plan 1 里，我们不再依赖 custom:role，
-        // 所以这里不再传 "custom:role" 给 Cognito，避免属性不存在报错。
+        
         let attributes: [String: String] = [
             "email": email,
             "name": name
