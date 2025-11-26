@@ -15,12 +15,12 @@ struct AuthContainerView: View {
     var body: some View {
         ZStack {
             if auth.isAuthenticated {
-                // 已登录：进入主 Tab
+                // Logged in: Go to main tab
                 NavigationTabView()
                     .environmentObject(auth)
 
             } else {
-                // 未登录：显示登录页 + 注册弹窗
+                // Not logged in: Display login page + registration pop-up.
                 LoginView(showSignUp: $showSignUp)
                     .environmentObject(auth)
                     .sheet(isPresented: $showSignUp) {
