@@ -7,16 +7,12 @@
 
 import SwiftUI
 
-struct RephraseResponse: Decodable {
-    let originalText: String
-    let rephrasedText: String
-    let mode: String
-    let provider: String
-    let estimatedLevel: Double?
+struct SimplifyResponse: Decodable {
+    let simplifiedText: String
 }
 
 class ReadingViewModel: ObservableObject {
-    @Published var aiResult: RephraseResponse?
+    @Published var aiResult: SimplifyResponse?
     @Published var isShowingAISheet: Bool = false
     @Published var isLoadingAI: Bool = false
     @Published var errorMessage: String?
@@ -25,7 +21,7 @@ class ReadingViewModel: ObservableObject {
     private let baseURL = URL(string: "http://10.16.141.148:5147")!
 
     func callAISimplify(text: String, mode: String = "simple") {
-        guard let url = URL(string: "/api/ai/rephrase", relativeTo: baseURL) else { return }
+        guard let url = URL(string: "/api/ai/simplify", relativeTo: baseURL) else { return }
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -56,7 +52,7 @@ class ReadingViewModel: ObservableObject {
 
             guard let data = data else { return }
 
-            if let decoded = try? JSONDecoder().decode(RephraseResponse.self, from: data) {
+            if let decoded = try? JSONDecoder().decode(SimplifyResponse.self, from: data) {
                 DispatchQueue.main.async {
                     self.aiResult = decoded
                     self.isShowingAISheet = true
@@ -152,7 +148,7 @@ struct ReadingView: View {
         }
         .sheet(isPresented: $vm.isShowingAISheet) {
             if let result = vm.aiResult {
-                AISimplifyResultView(result: result)
+                AISimplifyResultView(originalText: pageText, simplifiedText: result.simplifiedText)
             } else {
                 Text("No AI result.")
                     .padding()
@@ -204,7 +200,8 @@ struct ReadingView: View {
 }
 
 struct AISimplifyResultView: View {
-    let result: RephraseResponse
+    let originalText: String
+    let simplifiedText: String
 
     var body: some View {
         NavigationView {
@@ -212,7 +209,7 @@ struct AISimplifyResultView: View {
                 Text("Original")
                     .font(.headline)
                 ScrollView {
-                    Text(result.originalText)
+                    Text(originalText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
@@ -222,7 +219,7 @@ struct AISimplifyResultView: View {
                 Text("Simplified")
                     .font(.headline)
                 ScrollView {
-                    Text(result.rephrasedText)
+                    Text(simplifiedText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
