@@ -15,7 +15,6 @@ struct LoginView: View {
     @State private var email: String = ""
     @State private var password: String = ""
     @State private var showPassword: Bool = false
-    @State private var rememberMe: Bool = false
     @State private var error: String?
     
     var body: some View {
@@ -94,19 +93,6 @@ struct LoginView: View {
                             showSignUp = true
                         }
                     }
-                }
-                
-                // Remember Me
-                Toggle(isOn: $rememberMe) {
-                    Text("Remember me on this device")
-                        .font(.callout)
-                }
-                .tint(.blue)
-                .padding(.horizontal)
-                .padding(.top, 4)
-                
-                if let error {
-                    InlineError(error)
                 }
                 
                 // Log in button
