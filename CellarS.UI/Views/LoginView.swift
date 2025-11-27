@@ -95,11 +95,16 @@ struct LoginView: View {
                     }
                 }
                 
+                if let error {
+                    InlineError(error)
+                }
+                
                 // Log in button
                 Button {
                     Task {
                         do {
-                            try auth.login(email: email, password: password)
+                            try await auth.login(email: email, password: password)
+                            error = nil
                         } catch {
                             self.error = error.localizedDescription
                         }

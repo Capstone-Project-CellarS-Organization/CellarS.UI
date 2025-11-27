@@ -14,7 +14,7 @@ struct ContentView: View {
     var body: some View {
         Group {
             if auth.isAuthenticated {
-                switch auth.currentUser?.role {
+                switch auth.role {
                 case .reader:
                     ReaderNavigationTabView()
                 case .student:
@@ -25,8 +25,6 @@ struct ContentView: View {
                     PublisherNavigationTabView()
                 case .admin:
                     AdminNavigationTabView()
-                default:
-                    ReaderNavigationTabView()
                 }
             } else {
                 AuthContainerView()

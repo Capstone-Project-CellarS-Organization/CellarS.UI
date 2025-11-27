@@ -121,7 +121,20 @@ struct SignUpView: View {
                 
                 // Sign up button
                 Button {
-                    
+                    Task {
+                        guard agreed else {
+                            error = "You must agree to the terms."
+                            return
+                        }
+                        
+                        do {
+                            try await auth.register(name: name, email: email, password: password, role: role)
+                            error = nil
+                            showSignUp = false
+                        } catch {
+                            self.error = error.localizedDescription
+                        }
+                    }
                 } label: {
                      Text("Sign up")
                         .frame(maxWidth: .infinity)
