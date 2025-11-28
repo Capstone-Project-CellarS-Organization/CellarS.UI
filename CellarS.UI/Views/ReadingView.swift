@@ -68,6 +68,8 @@ class ReadingViewModel: ObservableObject {
 
 struct ReadingView: View {
     @StateObject private var vm = ReadingViewModel()
+    @Environment(\.dismiss) private var dismiss
+    
 
     // fake book
     @State private var pageText: String = """
@@ -166,14 +168,7 @@ struct ReadingView: View {
 
     private var topBar: some View {
         HStack {
-            Button {
-                
-                
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-            }
-
+           
             Spacer()
 
             VStack(spacing: 2) {

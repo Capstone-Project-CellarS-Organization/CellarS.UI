@@ -34,15 +34,18 @@ struct BookDetailView: View {
                             Text("by \(book.author)")
                             
                             HStack(spacing: 20) {
-                                Button("Continue") {
-                                    
+                                NavigationLink {
+                                    ReadingView()
+                                } label: {
+                                    Text("Continue")
+                                        .font(.headline)
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 24)
+                                        .padding(.vertical, 8)
+                                        .background(Color.green)
+                                        .clipShape(RoundedRectangle(cornerRadius: 20))
                                 }
-                                .buttonStyle(.bordered)
-                                .foregroundStyle(.white)
-                                .background(.green)
-                                .clipShape(RoundedRectangle(cornerRadius: 20))
                                 .padding(.top)
-                                
                                 Button("Download") {
                                     
                                 }

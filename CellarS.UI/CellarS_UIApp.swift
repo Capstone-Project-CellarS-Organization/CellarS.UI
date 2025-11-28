@@ -13,16 +13,13 @@ struct CellarS_UIApp: App {
     
     var body: some Scene {
         WindowGroup {
-            //AuthContainerView()
-                //.environmentObject(authStore)
-                //.onOpenURL {url in
-                    //Task{
-                        //await authStore.handleHostedAuthCallback(url: url)
-                    //}
-                //}
-            ReadingView()
+            AuthContainerView()
                 .environmentObject(authStore)
-            
+                .onOpenURL {url in
+                    Task{
+                        await authStore.handleHostedAuthCallback(url: url)
+                    }
+                }
         }
     }
 }
