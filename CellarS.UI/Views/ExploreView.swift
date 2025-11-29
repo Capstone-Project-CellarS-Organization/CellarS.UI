@@ -11,8 +11,7 @@ struct ExploreView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0xB7F9F5)
-                    .edgesIgnoringSafeArea(.top)
+                AppBackground()
                 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -68,7 +67,7 @@ struct ExploreView: View {
                             }
                         }
                         .padding()
-                        .background(Color(.systemGray6))
+                        .background(Color(.secondarySystemBackground))
                         .cornerRadius(12)
                         .padding(.horizontal)
                     }
@@ -115,7 +114,7 @@ struct BookCategoryView: View {
             }
         }
         .padding()
-        .background(Color.white)
+        .background(Color(.secondarySystemBackground))
         .cornerRadius(10)
         .shadow(radius: 4)
     }

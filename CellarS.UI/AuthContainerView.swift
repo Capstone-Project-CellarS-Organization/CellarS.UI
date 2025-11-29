@@ -11,7 +11,9 @@ struct AuthContainerView: View {
 
     @EnvironmentObject var auth: AuthStore
     @State private var showSignUp = false
-
+    
+    @AppStorage("appColorScheme") private var appColorScheme: String = "system"
+    
     var body: some View {
         ZStack {
             if auth.isAuthenticated {
@@ -29,6 +31,11 @@ struct AuthContainerView: View {
                     }
             }
         }
+        .preferredColorScheme(
+            appColorScheme == "system"
+            ? nil
+            : (appColorScheme == "light" ? .light : .dark)
+        )
     }
 }
 

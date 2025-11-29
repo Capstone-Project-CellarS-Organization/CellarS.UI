@@ -14,8 +14,7 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0xB7F9F5)
-                    .edgesIgnoringSafeArea(.top)
+                AppBackground()
                 
                 VStack {
                     ScrollView {
@@ -51,59 +50,59 @@ struct ProfileView: View {
                                 .font(.title2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             
-                                HStack {
-                                    Image("ITW")
+                            HStack {
+                                Image("ITW")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .clipShape(Rectangle())
+                                    .shadow(radius: 5, x: 5, y: 5)
+                                    .frame(width: 80, height: 100)
+                                
+                                VStack {
+                                    Image("TAA")
                                         .resizable()
                                         .scaledToFit()
                                         .clipShape(Rectangle())
                                         .shadow(radius: 5, x: 5, y: 5)
-                                        .frame(width: 80, height: 100)
+                                        .frame(width: 100, height: 150)
                                     
-                                    VStack {
-                                        Image("TAA")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .clipShape(Rectangle())
-                                            .shadow(radius: 5, x: 5, y: 5)
-                                            .frame(width: 100, height: 150)
-                                        
-                                        HStack {
-                                            VStack {
-                                                Image(systemName: "book")
-                                                    .font(.title3)
-                                                Text("214/430")
-                                                    .font(.caption)
-                                                    .lineLimit(1)
-                                                    .frame(minWidth: 50)
-                                                    .layoutPriority(1)
-                                            }
-                                            
-                                            VStack {
-                                                ProgressView(value: 0.51)
-                                                    .progressViewStyle(.linear)
-                                                    .frame(width: 50, height: 8)
-                                                    .tint(.green)
-                                                
-                                                Text("51%")
-                                                    .font(.caption)
-                                            }
-                                        }
-                                    }
-                                    
-                                    ScrollView(.vertical, showsIndicators: true) {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text("Author: James Kent")
+                                    HStack {
+                                        VStack {
+                                            Image(systemName: "book")
+                                                .font(.title3)
+                                            Text("214/430")
                                                 .font(.caption)
-                                                .fontWeight(.bold)
-
-                                            Text("Overview: Experiencing a recurring pattern of anxious thoughts or becoming gripped by worry over a sudden difficult situation can feel overwhelming. But you don’t have to stay under the control of your anxiety. You can create a specific plan to relieve your anxiety and stress—one that is just right for you. It’s what father-and-son authors Ronnie Kent (a medical doctor and behavioral specialist) and James Kent (a therapist) call The Anxiety Algorithm. It is based on Philippians 4:8 in the Bible and is supported by other passages of Scripture and trusted counseling techniques.")
-                                                .font(.caption2)
-                                                .multilineTextAlignment(.leading)
+                                                .lineLimit(1)
+                                                .frame(minWidth: 50)
+                                                .layoutPriority(1)
                                         }
-                                        .frame(width: 200) // Ensure text doesn’t stretch too wide
-                                        .frame(minHeight: 80) // Allow ScrollView to function properly
+                                        
+                                        VStack {
+                                            ProgressView(value: 0.51)
+                                                .progressViewStyle(.linear)
+                                                .frame(width: 50, height: 8)
+                                                .tint(.green)
+                                            
+                                            Text("51%")
+                                                .font(.caption)
+                                        }
                                     }
                                 }
+                                
+                                ScrollView(.vertical, showsIndicators: true) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("Author: James Kent")
+                                            .font(.caption)
+                                            .fontWeight(.bold)
+                                        
+                                        Text("Overview: Experiencing a recurring pattern of anxious thoughts or becoming gripped by worry over a sudden difficult situation can feel overwhelming. But you don’t have to stay under the control of your anxiety. You can create a specific plan to relieve your anxiety and stress—one that is just right for you. It’s what father-and-son authors Ronnie Kent (a medical doctor and behavioral specialist) and James Kent (a therapist) call The Anxiety Algorithm. It is based on Philippians 4:8 in the Bible and is supported by other passages of Scripture and trusted counseling techniques.")
+                                            .font(.caption2)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    .frame(width: 200)
+                                    .frame(minHeight: 80)
+                                }
+                            }
                             .alignmentGuide(.leading) {
                                 _ in 0
                             }
@@ -154,32 +153,22 @@ struct ProfileView: View {
                         }
                         .padding(.top, 10)
                         .padding(.leading, 20)
-                        
-                        Button {
-                            auth.signOut()
-                        } label: {
-                            Text("Sign Out")
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(Color.red.opacity(0.9))
-                                .foregroundColor(.white)
-                                .cornerRadius(12)
-                        }
-                        .padding(.horizontal)
-                        .padding(.bottom, 16)
                     }
                 }
-                .toolbar(content: {
-                    ToolbarItem(placement: .topBarTrailing, content: {
-                        Button(action: {
-                            withAnimation(.easeInOut) {
-                                showSettings.toggle()
-                            }
-                        }) {
-                            Image(systemName: "gearshape")
+            }
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        withAnimation(.easeInOut) {
+                            showSettings = true
                         }
-                    })
-                })
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                }
+            }
+            .navigationDestination(isPresented: $showSettings){
+                SettingsView()
             }
         }
     }
@@ -187,4 +176,5 @@ struct ProfileView: View {
 
 #Preview {
     ProfileView()
+        .environmentObject(AuthStore())
 }

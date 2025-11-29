@@ -24,8 +24,7 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0xB7F9F5)
-                    .edgesIgnoringSafeArea(.top)
+                AppBackground()
                 
                 VStack {
                     
