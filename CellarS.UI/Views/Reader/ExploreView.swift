@@ -46,6 +46,7 @@ struct ExploreView: View {
                         .padding(.horizontal)
                         
                         // You May Also Like Section
+                        /*
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(icon: "hand.thumbsup.fill", title: "You may also like")
                             
@@ -71,6 +72,7 @@ struct ExploreView: View {
                         .background(Color(.systemGray6))
                         .cornerRadius(12)
                         .padding(.horizontal)
+                         */
                     }
                     .padding(.vertical)
                 }
@@ -122,6 +124,7 @@ struct BookCategoryView: View {
 }
 
 // Book Card View
+/*
 struct BookCardView: View {
     let imageName: String
     let title: String
@@ -153,6 +156,7 @@ struct BookCardView: View {
         }
     }
 }
+ */
 
 #Preview {
     ExploreView()

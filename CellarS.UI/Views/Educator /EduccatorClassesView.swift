@@ -43,7 +43,7 @@ struct EduccatorClassesView: View {
                             HStack {
                                 ForEach(c.assignedBooks) { book in
                                     VStack {
-                                        Image(book.image)
+                                        Image(book.coverImageUrl)
                                             .resizable()
                                             .scaledToFit()
                                             .frame(width: 80, height: 120)

@@ -8,8 +8,18 @@
 import SwiftUI
 
 struct BookManagementView: View {
+    @EnvironmentObject private var auth: AuthStore
+    
+    @State private var books: [AdminBookDTO] = []
+    @State private var isLoading: Bool = false
+    @State private var error: String?
+    
     var body: some View {
-        Text(/*@START_MENU_TOKEN@*/"Hello, World!"/*@END_MENU_TOKEN@*/)
+        NavigationStack {
+            Group {
+                
+            }
+        }
     }
 }
 

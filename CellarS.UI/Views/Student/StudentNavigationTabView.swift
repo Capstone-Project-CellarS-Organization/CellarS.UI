@@ -16,7 +16,7 @@ struct StudentNavigationTabView: View {
                 StudentClassView()
             }
             Tab("Library", systemImage: "book.closed") {
-                LibraryView()
+                BrowseBooksView()
             }
             Tab("Profile", systemImage: "person") {
                 ProfileView()
