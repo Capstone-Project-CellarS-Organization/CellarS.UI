@@ -12,7 +12,7 @@ struct BookHeaderView: View {
     
     var body: some View {
         HStack(spacing: 10) {
-            Image(book.coverImageUrl)
+            Image(book.coverImageUrl ?? "https://islandpress.org/files/default_book_cover_2015.jpg")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 150, height: 250)

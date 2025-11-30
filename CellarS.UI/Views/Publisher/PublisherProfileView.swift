@@ -8,8 +8,16 @@
 import SwiftUI
 
 struct PublisherProfileView: View {
+    @EnvironmentObject private var auth: AuthStore
+    
     var body: some View {
-        Text(/*@START_MENU_TOKEN@*/"Hello, World!"/*@END_MENU_TOKEN@*/)
+        LogoutButton {
+            Task {
+                await auth.logout()
+            }
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 16)
     }
 }
 

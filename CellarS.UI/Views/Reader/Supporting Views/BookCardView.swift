@@ -15,7 +15,7 @@ struct BookCardView: View {
     var body: some View {
         GeometryReader { geometry in
             VStack {
-                Image(book.coverImageUrl)
+                Image(book.coverImageUrl ?? "https://islandpress.org/files/default_book_cover_2015.jpg")
                     .resizable()
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 20))

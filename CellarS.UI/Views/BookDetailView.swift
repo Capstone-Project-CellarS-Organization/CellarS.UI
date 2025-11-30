@@ -23,7 +23,7 @@ struct BookDetailView: View {
                     
                     Text(book.description ?? "None")
                         .font(.subheadline)
-                        .padding()                    
+                        .padding()
                 }
             }
             .navigationTitle(book.title)
@@ -33,5 +33,5 @@ struct BookDetailView: View {
 
 
 #Preview {
-    BookDetailView(book: .init(id: 1, title: "The Insomnia Breakthrough", author: "Catherine Coleman", genre: "Health", description: "Imagine drifting into a deep, unbroken sleep with ease and waking up each day feeling refreshed and full of energy. This isn't an unreachable dream—it's entirely within your grasp. The advice in this book will help you get there!", coverImageUrl: "TIB", status: "Approved", publisherName: "Independently published"))
+    BookDetailView(book: .init(id: 1, title: "The Insomnia Breakthrough", author: "Catherine Coleman", genre: "Health", description: "Imagine drifting into a deep, unbroken sleep with ease and waking up each day feeling refreshed and full of energy. This isn't an unreachable dream—it's entirely within your grasp. The advice in this book will help you get there!", coverImageUrl: "TIB", isbn: "", status: "Approved", publisherName: "Independently published", publishedAt: ""))
 }

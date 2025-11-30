@@ -228,7 +228,3 @@ struct UserManagementView: View {
         showDeleteAlert = true
     }
 }
-
-#Preview {
-    UserManagementView()
-}

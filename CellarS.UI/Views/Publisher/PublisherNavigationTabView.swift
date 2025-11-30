@@ -11,7 +11,10 @@ struct PublisherNavigationTabView: View {
     var body: some View {
         TabView {
             Tab("Home", systemImage: "house") {
-                PublisherHomeView()
+                PublisherUploadView()
+            }
+            Tab("Books", systemImage: "books.vertical") {
+                PubllisherBooksRepositoryView()
             }
             Tab("Profile", systemImage: "person") {
                 PublisherProfileView()

@@ -11,7 +11,7 @@ struct BookListItem: View {
     let book: Book
     var body: some View {
         HStack(spacing: 12) {
-            Image(book.coverImageUrl)
+            Image(book.coverImageUrl ?? "https://islandpress.org/files/default_book_cover_2015.jpg")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 56, height: 84)
