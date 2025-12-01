@@ -52,12 +52,13 @@ class ReadingViewModel: ObservableObject {
 
             guard let data = data else { return }
 
-            if let decoded = try? JSONDecoder().decode(SimplifyResponse.self, from: data) {
+            do {
+                let decoded = try? JSONDecoder().decode(SimplifyResponse.self, from: data)
                 DispatchQueue.main.async {
                     self.aiResult = decoded
                     self.isShowingAISheet = true
                 }
-            } else {
+            } catch {
                 DispatchQueue.main.async {
                     self.errorMessage = "Failed to parse AI response."
                 }
@@ -79,6 +80,9 @@ struct ReadingView: View {
 
     Despite these advances, however, the scope of many affective AI applications remains relatively narrow, with conversational agents often being limited to specific topics and lacking the ability to learn from and adapt to individual users6,7. To overcome these limitations, researchers have argued that the currently relatively independent subfields of affective computing—emotion recognition, generation, and application—need to be unified and more seamlessly integrated into AI systems to enable a more general affective AI that is applicable beyond isolated use cases5.
     """
+    
+    @State private var selectedText: String = ""
+    @State private var aiSourceText: String = ""
 
     var body: some View {
         ZStack {
@@ -98,15 +102,13 @@ struct ReadingView: View {
                             RoundedRectangle(cornerRadius: 10)
                                 .fill(Color.white)
                                 .shadow(radius: 4)
-
-                            ScrollView {
-                                Text(pageText)
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.black)
-                                    .multilineTextAlignment(.leading)
-                                    .padding(24)
-                            }
+                                .overlay(
+                                    SelectableTextView(
+                                        text: pageText, selectedText: $selectedText
+                                    )
+                                )
                         }
+                        .frame(maxHeight: .infinity)
                         .padding(.horizontal, 16)
 
                         Spacer(minLength: 12)
@@ -120,7 +122,10 @@ struct ReadingView: View {
                 HStack {
                     Spacer()
                     Button {
-                        vm.callAISimplify(text: pageText, mode: "simple")
+                        let trimmed = trimmedSelectedText
+                        guard !trimmed.isEmpty else {return}
+                        aiSourceText = trimmed
+                        vm.callAISimplify(text: trimmed, mode: "simple")
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "wand.and.stars")
@@ -129,7 +134,10 @@ struct ReadingView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(Color.blue)
+                        .background(
+                            trimmedSelectedText.isEmpty
+                            ? Color.gray
+                            : Color.blue)
                         .foregroundColor(.white)
                         .cornerRadius(999)
                         .shadow(radius: 4)
@@ -150,7 +158,7 @@ struct ReadingView: View {
         }
         .sheet(isPresented: $vm.isShowingAISheet) {
             if let result = vm.aiResult {
-                AISimplifyResultView(originalText: pageText, simplifiedText: result.simplifiedText)
+                AISimplifyResultView(originalText: aiSourceText, simplifiedText: result.simplifiedText)
             } else {
                 Text("No AI result.")
                     .padding()
@@ -164,6 +172,10 @@ struct ReadingView: View {
         } message: {
             Text(vm.errorMessage ?? "")
         }
+    }
+    
+    private var trimmedSelectedText: String {
+        selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var topBar: some View {
