@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct SimplifyResponse: Decodable {
     let simplifiedText: String
@@ -53,7 +54,7 @@ class ReadingViewModel: ObservableObject {
             guard let data = data else { return }
 
             do {
-                let decoded = try? JSONDecoder().decode(SimplifyResponse.self, from: data)
+                let decoded = try JSONDecoder().decode(SimplifyResponse.self, from: data)
                 DispatchQueue.main.async {
                     self.aiResult = decoded
                     self.isShowingAISheet = true
@@ -65,6 +66,11 @@ class ReadingViewModel: ObservableObject {
             }
         }.resume()
     }
+}
+
+struct TextHighlight: Identifiable, Hashable{
+    let id = UUID()
+    let range: NSRange
 }
 
 struct ReadingView: View {
@@ -83,6 +89,8 @@ struct ReadingView: View {
     
     @State private var selectedText: String = ""
     @State private var aiSourceText: String = ""
+    @State private var selectedRange: NSRange? = nil
+    @State private var highlights: [TextHighlight] = []
 
     var body: some View {
         ZStack {
@@ -103,8 +111,8 @@ struct ReadingView: View {
                                 .fill(Color.white)
                                 .shadow(radius: 4)
                                 .overlay(
-                                    SelectableTextView(
-                                        text: pageText, selectedText: $selectedText
+                                    HighlightableTextView(
+                                        text: pageText, selectedText: $selectedText, selectedRange: $selectedRange, highlights: highlights.map { $0.range }
                                     )
                                 )
                         }
@@ -116,11 +124,29 @@ struct ReadingView: View {
                 }
             }
 
-            // AI buttom
+            // AI button + Highlight button
             VStack {
                 Spacer()
-                HStack {
+                HStack(spacing: 16) {
+                    Button {
+                        addHighlightFromSelection()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "highlighter")
+                            Text("Highlight")
+                        }
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(canHighlight ? Color.yellow : Color.gray)
+                        .foregroundColor(.black)
+                        .cornerRadius(999)
+                        .shadow(radius: 4)
+                    }
+                    .disabled(!canHighlight)
+                    
                     Spacer()
+                    
                     Button {
                         let trimmed = trimmedSelectedText
                         guard !trimmed.isEmpty else {return}
@@ -142,9 +168,10 @@ struct ReadingView: View {
                         .cornerRadius(999)
                         .shadow(radius: 4)
                     }
-                    .padding(.trailing, 20)
-                    .padding(.bottom, 30)
+                    .disabled(trimmedSelectedText.isEmpty)
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 30)
             }
 
             // Loading
@@ -177,6 +204,32 @@ struct ReadingView: View {
     private var trimmedSelectedText: String {
         selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+    
+    private var canHighlight: Bool {
+        if let range = selectedRange {
+            return range.length > 0
+        }
+        return false
+    }
+    
+    private func addHighlightFromSelection() {
+        guard let range = selectedRange, range.length > 0 else {
+            return
+        }
+        
+        if let idx = highlights.firstIndex(where: { existing in
+            
+            NSIntersectionRange(existing.range, range).length > 0
+        }) {
+            highlights.remove(at: idx)
+        } else {
+            highlights.append(TextHighlight(range: range))
+        }
+
+        selectedRange = nil
+        selectedText = ""
+    }
+    
 
     private var topBar: some View {
         HStack {
@@ -235,6 +288,93 @@ struct AISimplifyResultView: View {
             .padding()
             .navigationTitle("AI Simplify")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+struct HighlightableTextView: UIViewRepresentable {
+    let text: String
+    @Binding var selectedText: String
+    @Binding var selectedRange: NSRange?
+    var highlights: [NSRange]
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.backgroundColor = .clear
+        tv.delegate = context.coordinator
+        tv.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 16, right: 12)
+        tv.isScrollEnabled = true
+        tv.showsVerticalScrollIndicator = false
+        updateAttributedText(for: tv)
+        return tv
+    }
+
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        context.coordinator.parent = self
+        updateAttributedText(for: uiView)
+    }
+
+    private func updateAttributedText(for textView: UITextView) {
+        let attributed = NSMutableAttributedString(string: text)
+        let nsText = text as NSString
+        let fullRange = NSRange(location: 0, length: nsText.length)
+
+        // Base attributes
+        attributed.addAttribute(
+            .font,
+            value: UIFont.preferredFont(forTextStyle: .body),
+            range: fullRange
+        )
+        attributed.addAttribute(
+            .foregroundColor,
+            value: UIColor.black,
+            range: fullRange
+        )
+
+        // Apply highlight background
+        for range in highlights {
+            if NSMaxRange(range) <= fullRange.length {
+                attributed.addAttribute(
+                    .backgroundColor,
+                    value: UIColor.systemYellow.withAlphaComponent(0.4),
+                    range: range
+                )
+            }
+        }
+
+        textView.attributedText = attributed
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    class Coordinator: NSObject, UITextViewDelegate {
+        var parent: HighlightableTextView
+
+        init(parent: HighlightableTextView) {
+            self.parent = parent
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            let range = textView.selectedRange
+            guard range.length > 0 else {
+                DispatchQueue.main.async {
+                    self.parent.selectedText = ""
+                    self.parent.selectedRange = nil
+                }
+                return
+            }
+
+            if let nsText = textView.text as NSString? {
+                let selected = nsText.substring(with: range)
+                DispatchQueue.main.async {
+                    self.parent.selectedText = selected
+                    self.parent.selectedRange = range
+                }
+            }
         }
     }
 }
