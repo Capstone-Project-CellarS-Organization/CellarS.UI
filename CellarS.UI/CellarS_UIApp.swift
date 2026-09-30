@@ -11,7 +11,19 @@ import SwiftUI
 struct CellarS_UIApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            NavigationStack {
+                if let url = Bundle.main.url(
+                    forResource: "sample",
+                    withExtension: "pdf"
+                ) {
+                    BookReaderView(
+                        fileURL: url,
+                        title: "Sample Book"
+                    )
+                } else {
+                    Text("Sample PDF not found")
+                }
+            }
         }
     }
 }
