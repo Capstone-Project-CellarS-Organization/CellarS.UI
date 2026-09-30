@@ -46,7 +46,15 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func downloadContent(bookID: Int, token: String) async throws -> URL {
+    func downloadContent(bookID: Int, token: String, forceRefresh: Bool = false) async throws -> URL {
+        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CellarSBooks", isDirectory: true)
+        try FileManager.default.createDirectory(at: booksDirectory, withIntermediateDirectories: true)
+        let destination = booksDirectory.appendingPathComponent("\(bookID).pdf")
+        if !forceRefresh, FileManager.default.fileExists(atPath: destination.path) {
+            return destination
+        }
+
         var request = URLRequest(url: baseURL.appendingPathComponent("books/\(bookID)/content"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -62,10 +70,6 @@ final class LibraryStore: ObservableObject {
             throw LibraryError.message(message)
         }
 
-        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CellarSBooks", isDirectory: true)
-        try FileManager.default.createDirectory(at: booksDirectory, withIntermediateDirectories: true)
-        let destination = booksDirectory.appendingPathComponent("\(bookID).pdf")
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: temporaryURL, to: destination)
         return destination

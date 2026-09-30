@@ -46,21 +46,21 @@ struct BookDetailView: View {
 
     private func openBook() {
         Task {
-            await fetchBook()
+            await fetchBook(forceRefresh: false)
             if readerURL != nil { showingReader = true }
         }
     }
 
     private func downloadBook() {
         Task {
-            await fetchBook()
+            await fetchBook(forceRefresh: true)
             if readerURL != nil {
                 alertMessage = "The PDF is saved in the app cache and can be read again while it remains on this device."
             }
         }
     }
 
-    private func fetchBook() async {
+    private func fetchBook(forceRefresh: Bool) async {
         guard let token = auth.token else {
             alertMessage = "Sign in to read this book."
             return
@@ -68,7 +68,7 @@ struct BookDetailView: View {
         isBusy = true
         defer { isBusy = false }
         do {
-            readerURL = try await libraryStore.downloadContent(bookID: book.id, token: token)
+            readerURL = try await libraryStore.downloadContent(bookID: book.id, token: token, forceRefresh: forceRefresh)
         } catch {
             alertMessage = error.localizedDescription
         }
