@@ -40,7 +40,7 @@ private struct RegistrationResponse: Decodable {
 
 enum APIConfiguration {
 #if DEBUG
-    private static let defaultBaseURL = "http://localhost:5031/api"
+    private static let defaultBaseURL = "https://cellarsreaderayata20260930.azurewebsites.net/api"
 #else
     private static let defaultBaseURL = "https://cellarsreaderayata20260930.azurewebsites.net/api"
 #endif
