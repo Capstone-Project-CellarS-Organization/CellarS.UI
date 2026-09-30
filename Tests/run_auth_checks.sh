@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+cellars_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/cellars-auth-checks.XXXXXX")
+
+xcrun swiftc -swift-version 5 -parse-as-library \
+  -module-cache-path "$cellars_check_dir/modules" \
+  CellarS.UI/Models/User.swift \
+  CellarS.UI/Services/AuthStore.swift \
+  Tests/AuthStoreChecks.swift \
+  -o "$cellars_check_dir/auth-checks"
+
+"$cellars_check_dir/auth-checks"

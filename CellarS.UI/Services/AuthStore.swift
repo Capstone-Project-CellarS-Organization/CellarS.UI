@@ -1,145 +1,386 @@
-//
-//  AuthStore.swift
-//  CellarS.UI
-//
-//  Created by Astor Song on 2025-10-21.
-//
-
 import Foundation
+import Combine
 
 enum AuthError: Error, LocalizedError {
     case invalidResponse
     case server(String)
-    
+
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "Invalid server response."
+            return "The server returned an unexpected response. Please try again."
         case .server(let message):
             return message
         }
     }
 }
 
-struct AuthResponsDTO: Codable {
-    let token: String
-    let expiresAt: String
-    let email: String
+struct AuthUserDTO: Decodable {
+    let id: String
     let name: String
-    let role: String
+    let email: String
+    let role: UserRole
 }
 
+private struct LoginResponse: Decodable {
+    let accessToken: String
+    let tokenType: String
+    let expiresAt: String
+    let user: AuthUserDTO
+}
+
+private struct RegistrationResponse: Decodable {
+    let requiresEmailVerification: Bool
+    let verificationEmailSent: Bool
+    let message: String
+}
+
+private struct MeResponse: Decodable {
+    let user: AuthUserDTO
+}
+
+private struct MessageResponse: Decodable {
+    let message: String
+}
+
+private struct ErrorResponse: Decodable {
+    let error: String
+    let code: String?
+}
+
+@MainActor
 final class AuthStore: ObservableObject {
-    @Published var isAuthenticated = false
-    @Published var token: String?
-    @Published var email: String?
-    @Published var name: String?
-    @Published var role: UserRole = .reader
-    
-    private let baseURL = URL(string: "http://localhost:5031/api/auth")!
-    
-    // Register
-    @MainActor
-    func register(name: String, email: String, password: String, role: UserRole) async throws {
-        struct RegisterRequest: Codable {
-            let email: String
+    @Published private(set) var isAuthenticated = false
+    @Published private(set) var token: String?
+    @Published private(set) var email: String?
+    @Published private(set) var name: String?
+    @Published private(set) var role: UserRole = .reader
+    @Published private(set) var isBusy = false
+    @Published private(set) var verificationEmail: String?
+    @Published private(set) var verificationMessage: String?
+
+    private let baseURL: URL
+    private let session: URLSession
+    private var expiresAt: Date?
+    private var expiryTask: Task<Void, Never>?
+    private var generation = UUID()
+
+    // Tokens stay in memory. Closing the app requires a fresh sign-in.
+    init(
+        session: URLSession = .shared,
+        baseURL: URL = URL(
+            string: "https://cellarsapi1728-hgh9g2hqb7cfa2bg.canadacentral-01.azurewebsites.net/api"
+        )!
+    ) {
+        self.session = session
+        self.baseURL = baseURL
+    }
+
+    func register(
+        name: String,
+        email: String,
+        password: String,
+        role: UserRole,
+        agreed: Bool
+    ) async throws {
+        guard !isBusy else {
+            throw AuthError.server("Please wait for the current request to finish.")
+        }
+
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !name.isEmpty, !email.isEmpty, !password.isEmpty else {
+            throw AuthError.server("Please fill in all fields.")
+        }
+
+        guard agreed else {
+            throw AuthError.server("You must agree to the terms.")
+        }
+
+        guard role == .reader || role == .student else {
+            throw AuthError.server(
+                "Registration is currently available for Reader or Student."
+            )
+        }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        struct Body: Encodable {
             let name: String
+            let email: String
             let password: String
-            let roleName: String
+            let role: String
+            let agreed: Bool
         }
-        
-        let url = baseURL.appendingPathComponent("register")
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        
-        let body = RegisterRequest(email: email, name: name, password: password, roleName: role.rawValue)
-        request.httpBody = try JSONEncoder().encode(body)
-        
-        let (data, response) = try await URLSession.shared.data(for: request)
-        
-        guard let http = response as? HTTPURLResponse else {
+
+        let response: RegistrationResponse = try await send(
+            "auth/register",
+            body: Body(
+                name: name,
+                email: email,
+                password: password,
+                role: role.rawValue,
+                agreed: agreed
+            )
+        )
+
+        guard response.requiresEmailVerification else {
             throw AuthError.invalidResponse
         }
-        
-        if !(200...299).contains(http.statusCode) {
-            let message = String(data: data, encoding: .utf8) ?? "Registration failed."
-            throw AuthError.server(message)
-        }
-        
-        let auth = try JSONDecoder().decode(AuthResponsDTO.self, from: data)
-        self.token = auth.token
-        self.email = auth.email
-        self.name = auth.name
-        self.role = UserRole(rawValue: auth.role) ?? role
-        self.isAuthenticated = true
+
+        verificationEmail = email
+        verificationMessage = response.message
     }
-    
-    // Login
-    @MainActor
+
     func login(email: String, password: String) async throws {
-        struct LoginRequest: Codable {
+        guard !isBusy else {
+            throw AuthError.server("Please wait for the current request to finish.")
+        }
+
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !email.isEmpty, !password.isEmpty else {
+            throw AuthError.server("Please fill in all fields.")
+        }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        let attempt = generation
+
+        struct Body: Encodable {
             let email: String
             let password: String
         }
-        
-        let url = baseURL.appendingPathComponent("login")
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        
-        let body = LoginRequest(email: email, password: password)
-        request.httpBody = try JSONEncoder().encode(body)
-        
-        let (data, response) = try await URLSession.shared.data(for: request)
-        
-        guard let http = response as? HTTPURLResponse else {
+
+        let response: LoginResponse = try await send(
+            "auth/login",
+            body: Body(email: email, password: password),
+            loginEmail: email
+        )
+
+        guard attempt == generation else {
+            throw CancellationError()
+        }
+
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [
+            .withInternetDateTime,
+            .withFractionalSeconds
+        ]
+
+        guard
+            response.tokenType.caseInsensitiveCompare("Bearer") == .orderedSame,
+            !response.accessToken.isEmpty,
+            let expiry =
+                formatter.date(from: response.expiresAt)
+                ?? ISO8601DateFormatter().date(from: response.expiresAt),
+            expiry > Date()
+        else {
             throw AuthError.invalidResponse
         }
-        
-        if !(200...299).contains(http.statusCode) {
-            let message = String(data: data, encoding: .utf8) ?? "Login failed."
-            throw AuthError.server(message)
+
+        let authenticatedGeneration = UUID()
+        generation = authenticatedGeneration
+
+        token = response.accessToken
+        expiresAt = expiry
+        apply(response.user)
+
+        verificationEmail = nil
+        verificationMessage = nil
+        isAuthenticated = true
+
+        expiryTask?.cancel()
+
+        let delay = min(expiry.timeIntervalSinceNow, 30 * 60)
+
+        expiryTask = Task { [weak self] in
+            do {
+                try await Task.sleep(
+                    nanoseconds: UInt64(max(0, delay) * 1_000_000_000)
+                )
+            } catch {
+                return
+            }
+
+            guard
+                let self,
+                self.generation == authenticatedGeneration
+            else {
+                return
+            }
+
+            self.resetState()
         }
-        
-        let auth = try JSONDecoder().decode(AuthResponsDTO.self, from: data)
-        self.token = auth.token
-        self.email = auth.email
-        self.name = auth.name
-        self.role = UserRole(rawValue: auth.role) ?? .reader
-        self.isAuthenticated = true
     }
-    
-    // Log Out
-    @MainActor
-    func logout() async {
-        guard let token = token else {
+
+    func resendVerification() async throws {
+        guard !isBusy, let verificationEmail else {
+            return
+        }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        struct Body: Encodable {
+            let email: String
+        }
+
+        let response: MessageResponse = try await send(
+            "auth/resend-verification",
+            body: Body(email: verificationEmail)
+        )
+
+        verificationMessage = response.message
+    }
+
+    func refreshSession() async {
+        guard let token, let expiresAt else {
+            return
+        }
+
+        guard expiresAt > Date() else {
             resetState()
             return
         }
-        
-        let url = baseURL.appendingPathComponent("logout")
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        
+
+        let current = generation
+
+        var request = URLRequest(
+            url: baseURL.appendingPathComponent("me")
+        )
+
+        request.setValue(
+            "Bearer \(token)",
+            forHTTPHeaderField: "Authorization"
+        )
+
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 30
+
         do {
-            _ = try await URLSession.shared.data(for: request)
+            let (data, response) = try await session.data(for: request)
+
+            guard
+                current == generation,
+                let http = response as? HTTPURLResponse
+            else {
+                return
+            }
+
+            if http.statusCode == 401 || http.statusCode == 403 {
+                resetState()
+                return
+            }
+
+            guard http.statusCode == 200 else {
+                return
+            }
+
+            guard
+                let result = try? JSONDecoder().decode(
+                    MeResponse.self,
+                    from: data
+                )
+            else {
+                resetState()
+                return
+            }
+
+            apply(result.user)
         } catch {
-            print("Logout request failed: \(error)")
+            // Keep an unexpired session during temporary network failures.
         }
-        
+    }
+
+    func logout() async {
         resetState()
     }
-    
+
+    private func send<Body: Encodable, Response: Decodable>(
+        _ path: String,
+        body: Body,
+        loginEmail: String? = nil
+    ) async throws -> Response {
+        let requestGeneration = generation
+
+        var request = URLRequest(
+            url: baseURL.appendingPathComponent(path)
+        )
+
+        request.httpMethod = "POST"
+        request.setValue(
+            "application/json",
+            forHTTPHeaderField: "Content-Type"
+        )
+
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 60
+        request.httpBody = try JSONEncoder().encode(body)
+
+        let (data, response) = try await session.data(for: request)
+
+        guard requestGeneration == generation else {
+            throw CancellationError()
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw AuthError.invalidResponse
+        }
+
+        guard (200...299).contains(http.statusCode) else {
+            let failure = try? JSONDecoder().decode(
+                ErrorResponse.self,
+                from: data
+            )
+
+            if
+                failure?.code == "email_verification_required",
+                let loginEmail
+            {
+                verificationEmail = loginEmail
+                verificationMessage = failure?.error
+            }
+
+            throw AuthError.server(
+                failure?.error ?? "Request failed. Please try again."
+            )
+        }
+
+        do {
+            return try JSONDecoder().decode(
+                Response.self,
+                from: data
+            )
+        } catch {
+            throw AuthError.invalidResponse
+        }
+    }
+
+    private func apply(_ user: AuthUserDTO) {
+        name = user.name
+        email = user.email
+        role = user.role
+    }
+
     private func resetState() {
-        self.token = nil
-        self.email = nil
-        self.name = nil
-        self.role = .reader
-        self.isAuthenticated = false
+        generation = UUID()
+
+        expiryTask?.cancel()
+        expiryTask = nil
+        expiresAt = nil
+
+        token = nil
+        email = nil
+        name = nil
+        role = .reader
+
+        isAuthenticated = false
+
+        verificationEmail = nil
+        verificationMessage = nil
     }
 }
-
-

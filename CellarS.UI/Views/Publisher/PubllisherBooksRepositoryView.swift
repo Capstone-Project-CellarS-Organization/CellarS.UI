@@ -97,9 +97,6 @@ struct PubllisherBooksRepositoryView: View {
 }
 
 #Preview {
-    let store = AuthStore()
-    store.token = "fake"
-    
-    return PubllisherBooksRepositoryView()
-        .environmentObject(store)
+    PubllisherBooksRepositoryView()
+        .environmentObject(AuthStore())
 }
