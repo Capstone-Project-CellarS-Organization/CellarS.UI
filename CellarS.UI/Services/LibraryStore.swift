@@ -46,6 +46,31 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    func downloadContent(bookID: Int, token: String) async throws -> URL {
+        var request = URLRequest(url: baseURL.appendingPathComponent("books/\(bookID)/content"))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let (temporaryURL, response) = try await session.download(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw LibraryError.message("The server returned an unexpected response.")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let data = (try? Data(contentsOf: temporaryURL)) ?? Data()
+            let message = (try? JSONDecoder().decode(APIError.self, from: data).error)
+                ?? "The book could not be downloaded (\(http.statusCode))."
+            throw LibraryError.message(message)
+        }
+
+        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CellarSBooks", isDirectory: true)
+        try FileManager.default.createDirectory(at: booksDirectory, withIntermediateDirectories: true)
+        let destination = booksDirectory.appendingPathComponent("\(bookID).pdf")
+        try? FileManager.default.removeItem(at: destination)
+        try FileManager.default.moveItem(at: temporaryURL, to: destination)
+        return destination
+    }
+
     private func request<Response: Decodable>(_ path: String, token: String) async throws -> Response {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

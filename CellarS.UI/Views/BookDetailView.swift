@@ -1,37 +1,81 @@
-//
-//  BookDetailView.swift
-//  CellarS.UI
-//
-//  Created by Astor Song on 2025-10-22.
-//
-
 import SwiftUI
 
 struct BookDetailView: View {
+    @EnvironmentObject private var auth: AuthStore
+    @StateObject private var libraryStore = LibraryStore()
+    @State private var readerURL: URL?
+    @State private var isBusy = false
+    @State private var alertMessage: String?
+    @State private var showingReader = false
+
     let book: Book
-    
+
     var body: some View {
         ZStack {
-            Color(hex: 0xB7F9F5)
-                .edgesIgnoringSafeArea(.top)
-            
-            VStack {
-                ScrollView {
-                    BookHeaderView(book: book)
-                        .padding(.horizontal)
-                        .padding(.top)
-                    
-                    Text(book.description ?? "None")
-                        .font(.subheadline)
+            Color(hex: 0xB7F9F5).ignoresSafeArea(edges: .top)
+            ScrollView {
+                BookHeaderView(book: book, onRead: openBook, onDownload: downloadBook)
+                    .padding(.horizontal)
+                    .padding(.top)
+                Text(book.description ?? "No description available.")
+                    .font(.subheadline)
+                    .padding()
+                if isBusy {
+                    ProgressView("Getting your book…")
                         .padding()
                 }
             }
             .navigationTitle(book.title)
         }
+        .sheet(isPresented: $showingReader) {
+            NavigationStack {
+                if let readerURL {
+                    BookReaderView(fileURL: readerURL, title: book.title)
+                }
+            }
+        }
+        .alert("Book", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { alertMessage = nil }
+        } message: {
+            Text(alertMessage ?? "")
+        }
+    }
+
+    private func openBook() {
+        Task {
+            await fetchBook()
+            if readerURL != nil { showingReader = true }
+        }
+    }
+
+    private func downloadBook() {
+        Task {
+            await fetchBook()
+            if readerURL != nil {
+                alertMessage = "The PDF is saved in the app cache and can be read again while it remains on this device."
+            }
+        }
+    }
+
+    private func fetchBook() async {
+        guard let token = auth.token else {
+            alertMessage = "Sign in to read this book."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            readerURL = try await libraryStore.downloadContent(bookID: book.id, token: token)
+        } catch {
+            alertMessage = error.localizedDescription
+        }
     }
 }
 
-
 #Preview {
-    BookDetailView(book: .init(id: 1, title: "The Insomnia Breakthrough", author: "Catherine Coleman", genre: "Health", description: "Imagine drifting into a deep, unbroken sleep with ease and waking up each day feeling refreshed and full of energy. This isn't an unreachable dream—it's entirely within your grasp. The advice in this book will help you get there!", coverImageUrl: "TIB", isbn: "", status: "Approved", publisherName: "Independently published", publishedAt: ""))
+    BookDetailView(book: sampleBooks[0])
+        .environmentObject(AuthStore())
 }
