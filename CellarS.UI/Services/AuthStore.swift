@@ -42,7 +42,7 @@ enum APIConfiguration {
 #if DEBUG
     private static let defaultBaseURL = "http://localhost:5031/api"
 #else
-    private static let defaultBaseURL = "https://cellarsapi1728-hgh9g2hqb7cfa2bg.canadacentral-01.azurewebsites.net/api"
+    private static let defaultBaseURL = "https://cellarsreaderayata20260930.azurewebsites.net/api"
 #endif
 
     static let baseURL = URL(
