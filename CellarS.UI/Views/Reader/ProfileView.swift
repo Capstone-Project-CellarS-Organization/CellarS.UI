@@ -30,6 +30,7 @@ struct ProfileView: View {
                             title: "My Book",
                             images: myBook.map(\.coverImageUrl!)
                         )
+                        .readerFont()
                         .padding(.top, 10)
                         .padding(.leading, 20)
                         

@@ -19,6 +19,9 @@ struct AdminNavigationTabView: View {
             Tab("Pending", systemImage: "exclamationmark.triangle") {
                 PendingBooksView()
             }
+            Tab("Profile", systemImage: "person") {
+                AdminProfileView()
+            }
         }
     }
 }

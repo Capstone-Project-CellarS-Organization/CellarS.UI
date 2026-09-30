@@ -23,6 +23,8 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @EnvironmentObject private var auth: AuthStore
+    
     @State private var selection = 0
     
     var body: some View {
@@ -45,6 +47,58 @@ struct SettingsView: View {
                             Text("Dark").tag(2)
                         }
                         .pickerStyle(.segmented)
+                    }
+                    .padding()
+                    
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Reading font")
+                            .readerFont(.title2)
+
+                        Toggle(
+                            "Use OpenDyslexic font",
+                            isOn: Binding(
+                                get: { auth.useDyslexicFont },
+                                set: { enabled in
+                                    Task {
+                                        await auth.setDyslexicFont(enabled)
+                                    }
+                                }
+                            )
+                        )
+                        .disabled(auth.isSavingFontPreference)
+                        .accessibilityHint(
+                            "Changes the reader text font and saves your choice to your account."
+                        )
+
+                        Text(
+                            "Your choice is saved to your reader account and restored when you sign in."
+                        )
+                        .readerFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        Text(
+                            "The quick brown fox jumps over the lazy dog. 0123456789"
+                        )
+                        .readerFont(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            .white,
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+
+                        if auth.isSavingFontPreference {
+                            ProgressView("Saving font preference…")
+                        }
+
+                        if let error = auth.fontPreferenceError {
+                            Text(error)
+                                .readerFont(.footnote)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .padding()
                     
@@ -154,7 +208,9 @@ struct SettingsView: View {
                             .tint(.white)
                             
                             Button(action: {
-                                
+                                Task {
+                                    await auth.logout()
+                                }
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "rectangle.portrait.and.arrow.right")
@@ -180,4 +236,5 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView()
+        .environmentObject(AuthStore())
 }

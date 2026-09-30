@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Combine
 
 enum AuthError: Error, LocalizedError {
     case invalidResponse
@@ -27,6 +28,7 @@ struct AuthResponsDTO: Codable {
     let email: String
     let name: String
     let role: String
+    let useDyslexicFont: Bool?
 }
 
 final class AuthStore: ObservableObject {
@@ -35,6 +37,11 @@ final class AuthStore: ObservableObject {
     @Published var email: String?
     @Published var name: String?
     @Published var role: UserRole = .reader
+    @Published private(set) var useDyslexicFont = false
+    @Published private(set) var isSavingFontPreference = false
+    @Published private(set) var fontPreferenceError: String?
+
+    private var sessionID = UUID()
     
     private let baseURL = URL(string: "http://localhost:5031/api/auth")!
     
@@ -68,11 +75,7 @@ final class AuthStore: ObservableObject {
         }
         
         let auth = try JSONDecoder().decode(AuthResponsDTO.self, from: data)
-        self.token = auth.token
-        self.email = auth.email
-        self.name = auth.name
-        self.role = UserRole(rawValue: auth.role) ?? role
-        self.isAuthenticated = true
+        apply(auth, fallbackRole: role)
     }
     
     // Login
@@ -103,42 +106,158 @@ final class AuthStore: ObservableObject {
         }
         
         let auth = try JSONDecoder().decode(AuthResponsDTO.self, from: data)
-        self.token = auth.token
-        self.email = auth.email
-        self.name = auth.name
-        self.role = UserRole(rawValue: auth.role) ?? .reader
-        self.isAuthenticated = true
+        apply(auth, fallbackRole: .reader)
     }
     
     // Log Out
     @MainActor
     func logout() async {
-        guard let token = token else {
+        guard let token else {
             resetState()
             return
         }
-        
+
+        resetState()
+
         let url = baseURL.appendingPathComponent("logout")
         var request = URLRequest(url: url)
+
         request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        
+        request.setValue(
+            "application/json",
+            forHTTPHeaderField: "Content-Type"
+        )
+        request.setValue(
+            "Bearer \(token)",
+            forHTTPHeaderField: "Authorization"
+        )
+
         do {
             _ = try await URLSession.shared.data(for: request)
         } catch {
             print("Logout request failed: \(error)")
         }
-        
-        resetState()
     }
     
+    @MainActor
     private func resetState() {
-        self.token = nil
-        self.email = nil
-        self.name = nil
-        self.role = .reader
-        self.isAuthenticated = false
+        sessionID = UUID()
+
+        useDyslexicFont = false
+        isSavingFontPreference = false
+        fontPreferenceError = nil
+
+        token = nil
+        email = nil
+        name = nil
+        role = .reader
+        isAuthenticated = false
+    }
+    
+    // Applying Font Preference
+    @MainActor
+    private func apply(
+        _ auth: AuthResponsDTO,
+        fallbackRole: UserRole
+    ) {
+        sessionID = UUID()
+
+        token = auth.token
+        email = auth.email
+        name = auth.name
+        role = UserRole(rawValue: auth.role) ?? fallbackRole
+
+        useDyslexicFont =
+            role == .reader && (auth.useDyslexicFont ?? false)
+
+        isSavingFontPreference = false
+        fontPreferenceError = nil
+        isAuthenticated = true
+    }
+    
+    // Save the Preference
+    @MainActor
+    func setDyslexicFont(_ enabled: Bool) async {
+        guard isAuthenticated,
+              role == .reader,
+              let token,
+              !isSavingFontPreference,
+              enabled != useDyslexicFont else {
+            return
+        }
+
+        struct Preferences: Codable {
+            let useDyslexicFont: Bool
+        }
+
+        let savingSession = sessionID
+        let previousValue = useDyslexicFont
+
+        useDyslexicFont = enabled
+        isSavingFontPreference = true
+        fontPreferenceError = nil
+
+        defer {
+            if sessionID == savingSession {
+                isSavingFontPreference = false
+            }
+        }
+
+        do {
+            let url = baseURL
+                .deletingLastPathComponent()
+                .appendingPathComponent("readers/me/preferences")
+
+            var request = URLRequest(url: url)
+            request.httpMethod = "PUT"
+            request.timeoutInterval = 15
+
+            request.setValue(
+                "application/json",
+                forHTTPHeaderField: "Content-Type"
+            )
+
+            request.setValue(
+                "Bearer \(token)",
+                forHTTPHeaderField: "Authorization"
+            )
+
+            request.httpBody = try JSONEncoder().encode(
+                Preferences(useDyslexicFont: enabled)
+            )
+
+            let (data, response) = try await URLSession.shared.data(
+                for: request
+            )
+
+            guard let http = response as? HTTPURLResponse else {
+                throw AuthError.invalidResponse
+            }
+
+            guard (200...299).contains(http.statusCode) else {
+                throw AuthError.server(
+                    "Unable to save your font preference."
+                )
+            }
+
+            let saved = try JSONDecoder().decode(
+                Preferences.self,
+                from: data
+            )
+
+            // Ignore a result belonging to a previous signed-in session.
+            guard sessionID == savingSession else { return }
+
+            useDyslexicFont = saved.useDyslexicFont
+        } catch {
+            guard sessionID == savingSession else { return }
+
+            useDyslexicFont = previousValue
+            fontPreferenceError =
+                "Your font preference could not be saved. " +
+                "Your previous font has been restored. " +
+                "Check your connection and try the switch again."
+        }
     }
 }
 

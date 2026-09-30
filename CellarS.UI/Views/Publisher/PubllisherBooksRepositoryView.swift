@@ -36,7 +36,7 @@ struct PubllisherBooksRepositoryView: View {
         } else {
             List {
                 ForEach(books) { book in
-                    BookRowView(book: book)
+                    PublisherBookRowView(book: book)
                 }
             }
         }

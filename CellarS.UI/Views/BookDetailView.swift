@@ -22,7 +22,7 @@ struct BookDetailView: View {
                         .padding(.top)
                     
                     Text(book.description ?? "None")
-                        .font(.subheadline)
+                        .readerFont(.subheadline)
                         .padding()
                 }
             }

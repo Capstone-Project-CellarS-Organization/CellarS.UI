@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct BookRowView: View {
+struct PublisherBookRowView: View {
     let book: Book
     
     var body: some View {
@@ -37,5 +37,5 @@ struct BookRowView: View {
 }
 
 #Preview {
-    BookRowView(book: .init(id: 1, title: "The Insomnia Breakthrough", author: "Catherine Coleman", genre: "Health", description: "Imagine drifting into a deep, unbroken sleep with ease and waking up each day feeling refreshed and full of energy. This isn't an unreachable dream—it's entirely within your grasp. The advice in this book will help you get there!", coverImageUrl: "https://m.media-amazon.com/images/I/611rzgZ9v4L._SL1499_.jpg", isbn: "29437693746", status: "Approved", publisherName: "Independently published", publishedAt: ""))
+    PublisherBookRowView(book: .init(id: 1, title: "The Insomnia Breakthrough", author: "Catherine Coleman", genre: "Health", description: "Imagine drifting into a deep, unbroken sleep with ease and waking up each day feeling refreshed and full of energy. This isn't an unreachable dream—it's entirely within your grasp. The advice in this book will help you get there!", coverImageUrl: "https://m.media-amazon.com/images/I/611rzgZ9v4L._SL1499_.jpg", isbn: "29437693746", status: "Approved", publisherName: "Independently published", publishedAt: ""))
 }

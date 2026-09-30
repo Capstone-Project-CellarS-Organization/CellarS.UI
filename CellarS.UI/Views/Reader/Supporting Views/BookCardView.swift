@@ -39,7 +39,7 @@ struct BookCardView: View {
                 
                 ScrollView {
                     Text(book.description ?? "None")
-                        .font(.subheadline)
+                        .readerFont(.subheadline)
                         .multilineTextAlignment(.center)
                         .frame(width: 280)
                 }
