@@ -23,7 +23,7 @@ struct PublisherUploadView: View {
     @State private var successMessage: String?
     @State private var errorMessage: String?
     
-    private let booksBaseURL: URL = URL(string: "http://localhost:5031/api/books")!
+    private let booksBaseURL = APIConfiguration.baseURL.appendingPathComponent("books")
     
     var body: some View {
         NavigationStack {

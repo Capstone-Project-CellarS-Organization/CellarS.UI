@@ -14,7 +14,7 @@ struct PubllisherBooksRepositoryView: View {
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
     
-    private let baseURL = URL(string: "http://localhost:5031/api/publisher/books")
+    private let baseURL = APIConfiguration.baseURL.appendingPathComponent("publisher/books")
     
     var body: some View {
         NavigationStack {
@@ -72,7 +72,7 @@ struct PubllisherBooksRepositoryView: View {
         errorMessage = nil
         
         do {
-            var request = URLRequest(url: baseURL!)
+            var request = URLRequest(url: baseURL)
             request.httpMethod = "GET"
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             

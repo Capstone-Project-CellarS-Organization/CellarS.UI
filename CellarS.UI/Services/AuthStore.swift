@@ -30,9 +30,24 @@ private struct LoginResponse: Decodable {
 }
 
 private struct RegistrationResponse: Decodable {
-    let requiresEmailVerification: Bool
-    let verificationEmailSent: Bool
-    let message: String
+    let requiresEmailVerification: Bool?
+    let message: String?
+    let accessToken: String?
+    let tokenType: String?
+    let expiresAt: String?
+    let user: AuthUserDTO?
+}
+
+enum APIConfiguration {
+#if DEBUG
+    private static let defaultBaseURL = "http://localhost:5031/api"
+#else
+    private static let defaultBaseURL = "https://cellarsapi1728-hgh9g2hqb7cfa2bg.canadacentral-01.azurewebsites.net/api"
+#endif
+
+    static let baseURL = URL(
+        string: ProcessInfo.processInfo.environment["CELLARS_API_BASE_URL"] ?? defaultBaseURL
+    )!
 }
 
 private struct MeResponse: Decodable {
@@ -68,9 +83,7 @@ final class AuthStore: ObservableObject {
     // Tokens stay in memory. Closing the app requires a fresh sign-in.
     init(
         session: URLSession = .shared,
-        baseURL: URL = URL(
-            string: "https://cellarsapi1728-hgh9g2hqb7cfa2bg.canadacentral-01.azurewebsites.net/api"
-        )!
+        baseURL: URL = APIConfiguration.baseURL
     ) {
         self.session = session
         self.baseURL = baseURL
@@ -126,12 +139,32 @@ final class AuthStore: ObservableObject {
             )
         )
 
-        guard response.requiresEmailVerification else {
+        if response.requiresEmailVerification == true {
+            guard let message = response.message else {
+                throw AuthError.invalidResponse
+            }
+            verificationEmail = email
+            verificationMessage = message
+            return
+        }
+
+        guard
+            let accessToken = response.accessToken,
+            let tokenType = response.tokenType,
+            let expiresAt = response.expiresAt,
+            let user = response.user
+        else {
             throw AuthError.invalidResponse
         }
 
-        verificationEmail = email
-        verificationMessage = response.message
+        try acceptSession(
+            LoginResponse(
+                accessToken: accessToken,
+                tokenType: tokenType,
+                expiresAt: expiresAt,
+                user: user
+            )
+        )
     }
 
     func login(email: String, password: String) async throws {
@@ -165,56 +198,7 @@ final class AuthStore: ObservableObject {
             throw CancellationError()
         }
 
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [
-            .withInternetDateTime,
-            .withFractionalSeconds
-        ]
-
-        guard
-            response.tokenType.caseInsensitiveCompare("Bearer") == .orderedSame,
-            !response.accessToken.isEmpty,
-            let expiry =
-                formatter.date(from: response.expiresAt)
-                ?? ISO8601DateFormatter().date(from: response.expiresAt),
-            expiry > Date()
-        else {
-            throw AuthError.invalidResponse
-        }
-
-        let authenticatedGeneration = UUID()
-        generation = authenticatedGeneration
-
-        token = response.accessToken
-        expiresAt = expiry
-        apply(response.user)
-
-        verificationEmail = nil
-        verificationMessage = nil
-        isAuthenticated = true
-
-        expiryTask?.cancel()
-
-        let delay = min(expiry.timeIntervalSinceNow, 30 * 60)
-
-        expiryTask = Task { [weak self] in
-            do {
-                try await Task.sleep(
-                    nanoseconds: UInt64(max(0, delay) * 1_000_000_000)
-                )
-            } catch {
-                return
-            }
-
-            guard
-                let self,
-                self.generation == authenticatedGeneration
-            else {
-                return
-            }
-
-            self.resetState()
-        }
+        try acceptSession(response)
     }
 
     func resendVerification() async throws {
@@ -357,6 +341,51 @@ final class AuthStore: ObservableObject {
             )
         } catch {
             throw AuthError.invalidResponse
+        }
+    }
+
+    private func acceptSession(_ response: LoginResponse) throws {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [
+            .withInternetDateTime,
+            .withFractionalSeconds
+        ]
+
+        guard
+            response.tokenType.caseInsensitiveCompare("Bearer") == .orderedSame,
+            !response.accessToken.isEmpty,
+            let expiry =
+                formatter.date(from: response.expiresAt)
+                ?? ISO8601DateFormatter().date(from: response.expiresAt),
+            expiry > Date()
+        else {
+            throw AuthError.invalidResponse
+        }
+
+        let authenticatedGeneration = UUID()
+        generation = authenticatedGeneration
+        token = response.accessToken
+        expiresAt = expiry
+        apply(response.user)
+        verificationEmail = nil
+        verificationMessage = nil
+        isAuthenticated = true
+
+        expiryTask?.cancel()
+        let delay = min(expiry.timeIntervalSinceNow, 30 * 60)
+        expiryTask = Task { [weak self] in
+            do {
+                try await Task.sleep(
+                    nanoseconds: UInt64(max(0, delay) * 1_000_000_000)
+                )
+            } catch {
+                return
+            }
+
+            guard let self, self.generation == authenticatedGeneration else {
+                return
+            }
+            self.resetState()
         }
     }
 

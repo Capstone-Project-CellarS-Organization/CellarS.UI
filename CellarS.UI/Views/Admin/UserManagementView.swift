@@ -81,7 +81,7 @@ struct UserManagementView: View {
         defer { isLoading = false }
         
         do {
-            var request = URLRequest(url: URL(string: "http://localhost:5031/api/admin/users")!)
+            var request = URLRequest(url: APIConfiguration.baseURL.appendingPathComponent("admin/users"))
             request.httpMethod = "GET"
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             
@@ -109,7 +109,7 @@ struct UserManagementView: View {
         let body = UpdateUserStatusRequest(isActive: newStatus)
         
         do {
-            var request = URLRequest(url: URL(string: "http://localhost:5031/api/admin/users/\(user.userId)/status")!)
+            var request = URLRequest(url: APIConfiguration.baseURL.appendingPathComponent("admin/users/\(user.userId)/status"))
             request.httpMethod = "PATCH"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -170,7 +170,7 @@ struct UserManagementView: View {
         guard let token = auth.token else { return }
         
         do {
-            var request = URLRequest(url: URL(string: "http://localhost:5031/api/admin/users/\(user.userId)")!)
+            var request = URLRequest(url: APIConfiguration.baseURL.appendingPathComponent("admin/users/\(user.userId)"))
             request.httpMethod = "DELETE"
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             
