@@ -20,6 +20,7 @@ struct AuthUserDTO: Decodable {
     let name: String
     let email: String
     let role: UserRole
+    let useDyslexicFont: Bool?
 }
 
 private struct LoginResponse: Decodable {
@@ -73,12 +74,16 @@ final class AuthStore: ObservableObject {
     @Published private(set) var isBusy = false
     @Published private(set) var verificationEmail: String?
     @Published private(set) var verificationMessage: String?
+    @Published private(set) var useDyslexicFont = false
+    @Published private(set) var isSavingFontPreference = false
+    @Published private(set) var fontPreferenceError: String?
 
     private let baseURL: URL
     private let session: URLSession
     private var expiresAt: Date?
     private var expiryTask: Task<Void, Never>?
     private var generation = UUID()
+    private var fontPreferenceRevision = 0
 
     // Tokens stay in memory. Closing the app requires a fresh sign-in.
     init(
@@ -232,6 +237,7 @@ final class AuthStore: ObservableObject {
         }
 
         let current = generation
+        let currentFontRevision = fontPreferenceRevision
 
         var request = URLRequest(
             url: baseURL.appendingPathComponent("me")
@@ -271,6 +277,11 @@ final class AuthStore: ObservableObject {
                 )
             else {
                 resetState()
+                return
+            }
+            
+            guard !isSavingFontPreference,
+                  currentFontRevision == fontPreferenceRevision else {
                 return
             }
 
@@ -393,10 +404,110 @@ final class AuthStore: ObservableObject {
         name = user.name
         email = user.email
         role = user.role
+        
+        useDyslexicFont =
+                user.role == .reader && (user.useDyslexicFont ?? false)
+    }
+    
+    func setDyslexicFont(_ enabled: Bool) async {
+        guard isAuthenticated,
+              role == .reader,
+              let token,
+              !isSavingFontPreference,
+              enabled != useDyslexicFont else {
+            return
+        }
+
+        struct Preferences: Codable {
+            let useDyslexicFont: Bool
+        }
+
+        let currentGeneration = generation
+        let previousValue = useDyslexicFont
+
+        fontPreferenceRevision += 1
+        useDyslexicFont = enabled
+        isSavingFontPreference = true
+        fontPreferenceError = nil
+
+        defer {
+            if generation == currentGeneration {
+                fontPreferenceRevision += 1
+                isSavingFontPreference = false
+            }
+        }
+
+        do {
+            let url = baseURL.appendingPathComponent(
+                "readers/me/preferences"
+            )
+            print("Font preference URL:", url.absoluteString)
+
+            var request = URLRequest(url: url)
+            request.httpMethod = "PUT"
+            request.timeoutInterval = 15
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+
+            request.setValue(
+                "application/json",
+                forHTTPHeaderField: "Content-Type"
+            )
+
+            request.setValue(
+                "Bearer \(token)",
+                forHTTPHeaderField: "Authorization"
+            )
+
+            request.httpBody = try JSONEncoder().encode(
+                Preferences(useDyslexicFont: enabled)
+            )
+
+            let (data, response) = try await session.data(
+                for: request
+            )
+
+            guard generation == currentGeneration else {
+                return
+            }
+
+            guard let http = response as? HTTPURLResponse else {
+                throw AuthError.invalidResponse
+            }
+
+            print("Font preference HTTP status:", http.statusCode)
+
+            guard (200...299).contains(http.statusCode) else {
+                throw AuthError.server(
+                    "Saving the font preference failed: HTTP \(http.statusCode)."
+                )
+            }
+
+            let saved = try JSONDecoder().decode(
+                Preferences.self,
+                from: data
+            )
+
+            useDyslexicFont = saved.useDyslexicFont
+        } catch {
+            // Ignore failures from a session that has already ended.
+            guard generation == currentGeneration else {
+                return
+            }
+
+            useDyslexicFont = previousValue
+            fontPreferenceError =
+                "Your font preference could not be saved. " +
+                "Your previous font has been restored. " +
+                "Please try again."
+        }
     }
 
     private func resetState() {
         generation = UUID()
+        
+        useDyslexicFont = false
+        isSavingFontPreference = false
+        fontPreferenceError = nil
 
         expiryTask?.cancel()
         expiryTask = nil

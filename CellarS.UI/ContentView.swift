@@ -17,6 +17,11 @@ struct ContentView: View {
                 switch auth.role {
                 case .reader:
                     ReaderNavigationTabView()
+                        .readerFont()
+                        .environment(
+                            \.useDyslexicFont,
+                            auth.useDyslexicFont
+                        )
                 case .student:
                     StudentNavigationTabView()
                 case .educator:
