@@ -5,6 +5,8 @@ struct BookReaderView: View {
     let fileURL: URL
     let title: String
 
+    @StateObject private var ttsService = TextToSpeechService()
+
     private let pdfView = PDFView()
 
     var body: some View {
@@ -16,14 +18,54 @@ struct BookReaderView: View {
             )
 
             HStack {
+
+                // MARK: Highlight Button
+
                 Button {
                     highlightSelectedText()
                 } label: {
-                    Label("Highlight", systemImage: "highlighter")
-                        .font(.headline)
+                    Label(
+                        "Highlight",
+                        systemImage: "highlighter"
+                    )
+                    .font(.headline)
                 }
 
                 Spacer()
+
+                // MARK: Listen / Stop Button
+
+                Button {
+                    listenToText()
+                } label: {
+
+                    if ttsService.isLoading {
+
+                        HStack {
+                            ProgressView()
+
+                            Text("Loading...")
+                        }
+                        .font(.headline)
+
+                    } else if ttsService.isPlaying {
+
+                        Label(
+                            "Stop",
+                            systemImage: "stop.fill"
+                        )
+                        .font(.headline)
+
+                    } else {
+
+                        Label(
+                            "Listen",
+                            systemImage: "speaker.wave.2.fill"
+                        )
+                        .font(.headline)
+                    }
+                }
+                .disabled(ttsService.isLoading)
             }
             .padding(.horizontal)
             .padding(.vertical, 12)
@@ -34,11 +76,65 @@ struct BookReaderView: View {
         .onAppear {
             restoreHighlights()
         }
+        .onDisappear {
+            ttsService.stop()
+        }
     }
+
+
+    // MARK: - Text to Speech
+
+    private func listenToText() {
+
+        // If audio is already playing,
+        // pressing the button again stops playback.
+        if ttsService.isPlaying {
+            ttsService.stop()
+            return
+        }
+
+        // First check whether the user selected text.
+        if let selection = pdfView.currentSelection,
+           let selectedText = selection.string,
+           !selectedText
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty {
+
+            print("TTS selected text:")
+            print(selectedText)
+
+            Task {
+                await ttsService.speak(selectedText)
+            }
+
+            return
+        }
+
+        // If no text is selected,
+        // read the current PDF page.
+        guard let currentPage = pdfView.currentPage,
+              let pageText = currentPage.string,
+              !pageText
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty else {
+
+            print("No readable text found")
+            return
+        }
+
+        print("TTS current page:")
+        print(pageText)
+
+        Task {
+            await ttsService.speak(pageText)
+        }
+    }
+
 
     // MARK: - Highlight Toggle
 
     private func highlightSelectedText() {
+
         guard let selection = pdfView.currentSelection else {
             print("No text selected")
             return
@@ -50,7 +146,9 @@ struct BookReaderView: View {
 
         // Check whether selected text already contains a highlight
         for lineSelection in lineSelections {
+
             for page in lineSelection.pages {
+
                 let selectedBounds = lineSelection.bounds(for: page)
 
                 guard !selectedBounds.isEmpty else {
@@ -58,30 +156,40 @@ struct BookReaderView: View {
                 }
 
                 for annotation in page.annotations {
+
                     guard annotation.type == "Highlight" else {
                         continue
                     }
 
                     if annotation.bounds.intersects(selectedBounds) {
-                        highlightsToRemove.append((page, annotation))
+                        highlightsToRemove.append(
+                            (page, annotation)
+                        )
                     }
                 }
             }
         }
 
+
         // MARK: Remove Highlight
 
         if !highlightsToRemove.isEmpty {
-            var removedAnnotations = Set<ObjectIdentifier>()
+
+            var removedAnnotations =
+                Set<ObjectIdentifier>()
 
             for (page, annotation) in highlightsToRemove {
-                let identifier = ObjectIdentifier(annotation)
 
-                guard !removedAnnotations.contains(identifier) else {
+                let identifier =
+                    ObjectIdentifier(annotation)
+
+                guard !removedAnnotations
+                    .contains(identifier) else {
                     continue
                 }
 
                 page.removeAnnotation(annotation)
+
                 removedAnnotations.insert(identifier)
             }
 
@@ -94,11 +202,15 @@ struct BookReaderView: View {
             return
         }
 
+
         // MARK: Add Highlight
 
         for lineSelection in lineSelections {
+
             for page in lineSelection.pages {
-                let bounds = lineSelection.bounds(for: page)
+
+                let bounds =
+                    lineSelection.bounds(for: page)
 
                 guard !bounds.isEmpty else {
                     continue
@@ -110,7 +222,9 @@ struct BookReaderView: View {
                     withProperties: nil
                 )
 
-                annotation.color = UIColor.yellow.withAlphaComponent(0.5)
+                annotation.color =
+                    UIColor.yellow
+                        .withAlphaComponent(0.5)
 
                 page.addAnnotation(annotation)
             }
@@ -123,9 +237,11 @@ struct BookReaderView: View {
         print("Highlight added and saved")
     }
 
+
     // MARK: - Save Highlights
 
     private func saveHighlights() {
+
         guard let document = pdfView.document else {
             return
         }
@@ -133,11 +249,14 @@ struct BookReaderView: View {
         var savedHighlights: [SavedHighlight] = []
 
         for pageIndex in 0..<document.pageCount {
-            guard let page = document.page(at: pageIndex) else {
+
+            guard let page =
+                    document.page(at: pageIndex) else {
                 continue
             }
 
             for annotation in page.annotations {
+
                 guard annotation.type == "Highlight" else {
                     continue
                 }
@@ -157,39 +276,60 @@ struct BookReaderView: View {
         }
 
         do {
-            let data = try JSONEncoder().encode(savedHighlights)
-            UserDefaults.standard.set(data, forKey: highlightStorageKey)
 
-            print("Saved \(savedHighlights.count) highlight(s)")
+            let data =
+                try JSONEncoder()
+                    .encode(savedHighlights)
+
+            UserDefaults.standard.set(
+                data,
+                forKey: highlightStorageKey
+            )
+
+            print(
+                "Saved \(savedHighlights.count) highlight(s)"
+            )
+
         } catch {
-            print("Failed to save highlights: \(error)")
+
+            print(
+                "Failed to save highlights: \(error)"
+            )
         }
     }
+
 
     // MARK: - Restore Highlights
 
     private func restoreHighlights() {
+
         guard let document = pdfView.document else {
             return
         }
 
-        guard let data = UserDefaults.standard.data(
-            forKey: highlightStorageKey
-        ) else {
+        guard let data =
+                UserDefaults.standard.data(
+                    forKey: highlightStorageKey
+                ) else {
+
             print("No saved highlights")
             return
         }
 
         do {
-            let savedHighlights = try JSONDecoder().decode(
-                [SavedHighlight].self,
-                from: data
-            )
+
+            let savedHighlights =
+                try JSONDecoder().decode(
+                    [SavedHighlight].self,
+                    from: data
+                )
 
             for savedHighlight in savedHighlights {
-                guard let page = document.page(
-                    at: savedHighlight.pageIndex
-                ) else {
+
+                guard let page =
+                        document.page(
+                            at: savedHighlight.pageIndex
+                        ) else {
                     continue
                 }
 
@@ -206,17 +346,25 @@ struct BookReaderView: View {
                     withProperties: nil
                 )
 
-                annotation.color = UIColor.yellow.withAlphaComponent(0.5)
+                annotation.color =
+                    UIColor.yellow
+                        .withAlphaComponent(0.5)
 
                 page.addAnnotation(annotation)
             }
 
-            print("Restored \(savedHighlights.count) highlight(s)")
+            print(
+                "Restored \(savedHighlights.count) highlight(s)"
+            )
 
         } catch {
-            print("Failed to restore highlights: \(error)")
+
+            print(
+                "Failed to restore highlights: \(error)"
+            )
         }
     }
+
 
     // MARK: - Storage Key
 
@@ -226,37 +374,52 @@ struct BookReaderView: View {
 }
 
 
-    // MARK: - Highlight Model
+// MARK: - Highlight Model
 
-    private struct SavedHighlight: Codable {
-        let pageIndex: Int
+private struct SavedHighlight: Codable {
 
-        let x: CGFloat
-        let y: CGFloat
-        let width: CGFloat
-        let height: CGFloat
+    let pageIndex: Int
+
+    let x: CGFloat
+    let y: CGFloat
+    let width: CGFloat
+    let height: CGFloat
 }
 
 
-    // MARK: - PDFKit Wrapper
+// MARK: - PDFKit Wrapper
 
-    private struct PDFDocumentView: UIViewRepresentable {
-        let fileURL: URL
-        let pdfView: PDFView
+private struct PDFDocumentView: UIViewRepresentable {
 
-        func makeUIView(context: Context) -> PDFView {
-            pdfView.autoScales = true
-            pdfView.displayMode = .singlePageContinuous
-            pdfView.displayDirection = .vertical
+    let fileURL: URL
+    let pdfView: PDFView
 
-            pdfView.document = PDFDocument(url: fileURL)
+    func makeUIView(context: Context) -> PDFView {
 
-            return pdfView
+        pdfView.autoScales = true
+
+        pdfView.displayMode =
+            .singlePageContinuous
+
+        pdfView.displayDirection =
+            .vertical
+
+        pdfView.document =
+            PDFDocument(url: fileURL)
+
+        return pdfView
+    }
+
+
+    func updateUIView(
+        _ view: PDFView,
+        context: Context
+    ) {
+
+        if view.document?.documentURL != fileURL {
+
+            view.document =
+                PDFDocument(url: fileURL)
         }
-
-        func updateUIView(_ view: PDFView, context: Context) {
-            if view.document?.documentURL != fileURL {
-                view.document = PDFDocument(url: fileURL)
-            }
-        }
+    }
 }
