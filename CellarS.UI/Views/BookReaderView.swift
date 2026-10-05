@@ -6,6 +6,12 @@ struct BookReaderView: View {
     let title: String
 
     @StateObject private var ttsService = TextToSpeechService()
+    
+    @State private var isSimplifying = false
+    @State private var originalText = ""
+    @State private var simplifiedText = ""
+    @State private var showSimplifySheet = false
+    @State private var simplifyError: String?
 
     private let pdfView = PDFView()
 
@@ -32,6 +38,30 @@ struct BookReaderView: View {
                 }
 
                 Spacer()
+                
+                // MARK: AI Simplify Button
+
+                Button {
+                    simplifySelectedText()
+                } label: {
+                    if isSimplifying {
+                        HStack {
+                            ProgressView()
+                            Text("Simplifying...")
+                        }
+                        .font(.headline)
+                    } else {
+                        Label(
+                            "AI Simplify",
+                            systemImage: "sparkles"
+                        )
+                        .font(.headline)
+                    }
+                }
+                .disabled(isSimplifying)
+                
+                Spacer()
+
 
                 // MARK: Listen / Stop Button
 
@@ -79,8 +109,71 @@ struct BookReaderView: View {
         .onDisappear {
             ttsService.stop()
         }
+        
+        .sheet(isPresented: $showSimplifySheet) {
+            AISimplifyResultView(
+                originalText: originalText,
+                simplifiedText: simplifiedText
+            )
+        }
+        .alert(
+            "AI Simplify",
+            isPresented: Binding(
+                get: { simplifyError != nil },
+                set: { if !$0 { simplifyError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                simplifyError = nil
+            }
+        } message: {
+            Text(simplifyError ?? "")
+        }
     }
+    
+    // MARK: - AI Simplify
 
+    private func simplifySelectedText() {
+        guard let selection = pdfView.currentSelection,
+              let selectedText = selection.string,
+              !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            simplifyError = "Please select some text first."
+            return
+        }
+
+        originalText = selectedText
+        isSimplifying = true
+
+        print("AI Simplify original text:")
+        print(selectedText)
+
+        Task {
+            do {
+                let result = try await AISimplifyService.shared.simplify(
+                    text: selectedText
+                )
+
+                await MainActor.run {
+                    simplifiedText = result
+                    isSimplifying = false
+                    showSimplifySheet = true
+                }
+
+                print("AI Simplify result:")
+                print(result)
+
+            } catch {
+                await MainActor.run {
+                    isSimplifying = false
+                    simplifyError = "Unable to simplify the selected text. Please try again."
+                }
+
+                print("AI Simplify failed:")
+                print(error.localizedDescription)
+            }
+        }
+    }
 
     // MARK: - Text to Speech
 
@@ -370,6 +463,62 @@ struct BookReaderView: View {
 
     private var highlightStorageKey: String {
         "highlights_\(fileURL.lastPathComponent)"
+    }
+}
+
+private struct AISimplifyResultView: View {
+
+    let originalText: String
+    let simplifiedText: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+
+                    // Original Text
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(
+                            "Original",
+                            systemImage: "doc.text"
+                        )
+                        .font(.headline)
+
+                        Text(originalText)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+
+                    Divider()
+
+                    // Simplified Text
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(
+                            "Simplified",
+                            systemImage: "sparkles"
+                        )
+                        .font(.headline)
+
+                        Text(simplifiedText)
+                            .font(.body)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("AI Simplify")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }
 
