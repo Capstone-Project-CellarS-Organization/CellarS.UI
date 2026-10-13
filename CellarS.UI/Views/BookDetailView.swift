@@ -27,6 +27,23 @@ struct BookDetailView: View {
                 Text(book.description ?? "No description available.")
                     .font(.subheadline)
                     .padding()
+                if let rightsType = book.rightsType {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(rightsType == "PublicDomain" ? "Public domain" : (book.licenseName ?? "Open license"))
+                            .font(.headline)
+                        if let rightsEvidenceUrl = book.rightsEvidenceUrl,
+                           let url = URL(string: rightsEvidenceUrl) {
+                            Link("View rights source", destination: url)
+                        }
+                        if let dueDate = libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate {
+                            Text("Borrowed until \(dueDate.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                }
                 if isBusy {
                     ProgressView("Getting your book…")
                         .padding()
@@ -37,7 +54,12 @@ struct BookDetailView: View {
         .sheet(isPresented: $showingReader, onDismiss: removeTemporaryReaderFile) {
             NavigationStack {
                 if let readerURL {
-                    BookReaderView(fileURL: readerURL, title: book.title, watermark: auth.email ?? "")
+                    BookReaderView(
+                        fileURL: readerURL,
+                        title: book.title,
+                        watermark: auth.email ?? "",
+                        expiresAt: libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate
+                    )
                 }
             }
         }
@@ -63,7 +85,7 @@ struct BookDetailView: View {
     }
 
     private func addToLibrary() {
-        Task { await libraryStore.add(book, token: auth.token) }
+        Task { await libraryStore.borrow(book, token: auth.token) }
     }
 
     private func openBook() {
@@ -100,6 +122,9 @@ struct BookDetailView: View {
         do {
             readerURL = try await libraryStore.downloadContent(bookID: book.id, token: token, forceRefresh: forceRefresh)
         } catch {
+            if error.localizedDescription.contains("expired") {
+                await libraryStore.load(token: token)
+            }
             alertMessage = error.localizedDescription
         }
     }

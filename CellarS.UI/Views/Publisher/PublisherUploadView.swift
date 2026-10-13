@@ -11,6 +11,10 @@ struct PublisherUploadView: View {
     @State private var coverImageUrl = ""
     @State private var isbn = ""
     @State private var publishedDate = Date()
+    @State private var rightsType = "PublicDomain"
+    @State private var licenseName = ""
+    @State private var rightsEvidenceUrl = ""
+    @State private var rightsConfirmed = false
     @State private var selectedPDF: URL?
     @State private var isPickingPDF = false
     @State private var pendingBookID: Int?
@@ -32,6 +36,24 @@ struct PublisherUploadView: View {
                         .lineLimit(3...6)
                     TextField("ISBN", text: $isbn)
                     DatePicker("Published At", selection: $publishedDate, displayedComponents: .date)
+                }
+
+                Section("Sharing Rights") {
+                    Picker("Rights type", selection: $rightsType) {
+                        Text("Public domain").tag("PublicDomain")
+                        Text("Open license").tag("OpenLicense")
+                    }
+                    if rightsType == "OpenLicense" {
+                        TextField("License name (e.g. CC BY 4.0)", text: $licenseName)
+                    }
+                    TextField("Source or license URL (https://…)", text: $rightsEvidenceUrl)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                    Toggle("I have the right to share this book under these terms", isOn: $rightsConfirmed)
+                    Text("An administrator will review the rights information before readers can borrow the book.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("PDF Book") {
@@ -89,6 +111,9 @@ struct PublisherUploadView: View {
         return !title.trimmingCharacters(in: .whitespaces).isEmpty
             && !author.trimmingCharacters(in: .whitespaces).isEmpty
             && !genre.trimmingCharacters(in: .whitespaces).isEmpty
+            && (rightsType != "OpenLicense" || !licenseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            && URL(string: rightsEvidenceUrl)?.scheme == "https"
+            && rightsConfirmed
             && selectedPDF != nil
     }
 
@@ -122,7 +147,11 @@ struct PublisherUploadView: View {
                     description: description.isEmpty ? nil : description,
                     coverImageURL: coverImageUrl.isEmpty ? nil : coverImageUrl,
                     isbn: isbn.isEmpty ? nil : isbn,
-                    publishedAt: formatter.string(from: publishedDate)
+                    publishedAt: formatter.string(from: publishedDate),
+                    rightsType: rightsType,
+                    licenseName: rightsType == "OpenLicense" ? licenseName.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
+                    rightsEvidenceUrl: rightsEvidenceUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+                    rightsConfirmed: rightsConfirmed
                 )
                 request.httpBody = try JSONEncoder().encode(body)
                 let (data, response) = try await URLSession.shared.data(for: request)
@@ -180,6 +209,10 @@ struct PublisherUploadView: View {
         coverImageUrl = ""
         isbn = ""
         publishedDate = Date()
+        rightsType = "PublicDomain"
+        licenseName = ""
+        rightsEvidenceUrl = ""
+        rightsConfirmed = false
         selectedPDF = nil
         pendingBookID = nil
     }

@@ -32,6 +32,7 @@ final class LibraryStore: ObservableObject {
             books = try await request("books", token: token)
             if includePersonalLibrary {
                 library = try await request("reader/library", token: token)
+                saveLoanEntitlements(library, token: token)
             } else {
                 library = []
             }
@@ -41,26 +42,45 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func add(_ book: Book, token: String?) async {
+    func borrow(_ book: Book, token: String?) async {
         do {
             try await send("reader/library/\(book.id)", method: "POST", token: token)
-            if let token { library = try await request("reader/library", token: token) }
+            if let token {
+                library = try await request("reader/library", token: token)
+                saveLoanEntitlements(library, token: token)
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    func remove(_ book: Book, token: String?) async {
+    func returnBook(_ book: Book, token: String?) async {
         do {
             try await send("reader/library/\(book.id)", method: "DELETE", token: token)
             library.removeAll { $0.id == book.id }
             removeCachedContent(bookID: book.id)
+            if let token { UserDefaults.standard.removeObject(forKey: loanEntitlementKey(bookID: book.id, token: token)) }
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func downloadContent(bookID: Int, token: String, forceRefresh: Bool = false) async throws -> URL {
+        var dueDate: Date?
+        do {
+            let currentLoans: [Book] = try await request("reader/library", token: token)
+            library = currentLoans
+            saveLoanEntitlements(currentLoans, token: token)
+            dueDate = currentLoans.first(where: { $0.id == bookID })?.loanDueDate
+        } catch is URLError {
+            let timestamp = UserDefaults.standard.double(forKey: loanEntitlementKey(bookID: bookID, token: token))
+            dueDate = timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
+        }
+        guard let dueDate, dueDate > Date() else {
+            removeCachedContent(bookID: bookID)
+            throw LibraryError.message("This loan has expired. Borrow the book again to continue reading.")
+        }
+
         let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CellarSBooks", isDirectory: true)
         let readingDirectory = booksDirectory.appendingPathComponent("Reading", isDirectory: true)
@@ -128,6 +148,29 @@ final class LibraryStore: ObservableObject {
         for file in files where file.lastPathComponent.hasPrefix("\(bookID)-") && file.pathExtension == "pdf" {
             try? FileManager.default.removeItem(at: file)
         }
+    }
+
+    private func saveLoanEntitlements(_ books: [Book], token: String) {
+        let defaults = UserDefaults.standard
+        let prefix = loanEntitlementPrefix(token: token)
+        let activeKeys = Set(books.compactMap { book -> String? in
+            guard let dueDate = book.loanDueDate else { return nil }
+            let key = loanEntitlementKey(bookID: book.id, token: token)
+            defaults.set(dueDate.timeIntervalSince1970, forKey: key)
+            return key
+        })
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) && !activeKeys.contains(key) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    private func loanEntitlementPrefix(token: String) -> String {
+        let digest = SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "CellarS.LoanDueAt.\(digest)."
+    }
+
+    private func loanEntitlementKey(bookID: Int, token: String) -> String {
+        loanEntitlementPrefix(token: token) + String(bookID)
     }
 
     func removeReadingCopy(at url: URL) {

@@ -32,7 +32,7 @@ struct BookHeaderView: View {
                                 .buttonStyle(.borderedProminent)
                                 .tint(.blue)
                         } else {
-                            Button("Add to Library", action: onAddToLibrary)
+                            Button("Borrow", action: onAddToLibrary)
                                 .buttonStyle(.borderedProminent)
                                 .tint(.green)
                         }

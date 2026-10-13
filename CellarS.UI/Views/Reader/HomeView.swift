@@ -95,7 +95,7 @@ struct HomeView: View {
                         currentIndex: $currentIndex,
                         isReader: auth.role == .reader,
                         isInLibrary: libraryStore.library.contains { $0.id == book.id },
-                        onAddToLibrary: { Task { await libraryStore.add(book, token: auth.token) } }
+                        onAddToLibrary: { Task { await libraryStore.borrow(book, token: auth.token) } }
                     )
                 }
             }

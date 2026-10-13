@@ -13,6 +13,9 @@ struct AdminBookDTO: Codable, Identifiable {
     let author: String
     let publisherName: String
     let status: String
+    let rightsType: String?
+    let licenseName: String?
+    let rightsEvidenceUrl: String?
     
     var id: Int {
         bookId

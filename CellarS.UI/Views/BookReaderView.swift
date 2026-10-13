@@ -2,9 +2,12 @@ import PDFKit
 import SwiftUI
 
 struct BookReaderView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     let fileURL: URL
     let title: String
     let watermark: String
+    let expiresAt: Date?
 
     var body: some View {
         ZStack {
@@ -15,6 +18,21 @@ struct BookReaderView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: expiresAt) {
+            guard let expiresAt else { return }
+            let secondsRemaining = expiresAt.timeIntervalSinceNow
+            if secondsRemaining > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(secondsRemaining * 1_000_000_000))
+            }
+            if Date() >= expiresAt {
+                dismiss()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, let expiresAt, Date() >= expiresAt {
+                dismiss()
+            }
+        }
     }
 }
 

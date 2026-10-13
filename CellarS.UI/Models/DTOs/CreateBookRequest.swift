@@ -15,4 +15,8 @@ struct CreateBookRequest: Codable {
     let coverImageURL: String?
     let isbn: String?
     let publishedAt: String?
+    let rightsType: String
+    let licenseName: String?
+    let rightsEvidenceUrl: String
+    let rightsConfirmed: Bool
 }

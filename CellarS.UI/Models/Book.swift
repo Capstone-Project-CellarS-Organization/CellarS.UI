@@ -19,6 +19,12 @@ struct Book: Identifiable, Codable, Hashable {
     let status: String
     let publisherName: String
     let publishedAt: String?
+    let rightsType: String? = nil
+    let licenseName: String? = nil
+    let rightsEvidenceUrl: String? = nil
+    let loanBorrowedAt: String? = nil
+    let loanDueAt: String? = nil
+    let loanStatus: String? = nil
     
     enum CodingKeys: String, CodingKey {
         case id = "bookId"
@@ -31,6 +37,19 @@ struct Book: Identifiable, Codable, Hashable {
         case status
         case publisherName
         case publishedAt
+        case rightsType
+        case licenseName
+        case rightsEvidenceUrl
+        case loanBorrowedAt
+        case loanDueAt
+        case loanStatus
+    }
+
+    var loanDueDate: Date? {
+        guard let loanDueAt else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: loanDueAt) ?? ISO8601DateFormatter().date(from: loanDueAt)
     }
 }
 

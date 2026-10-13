@@ -56,7 +56,7 @@ struct BrowseBooksView: View {
                         ContentUnavailableView(
                             scope == .library ? "Your library is empty" : "No books found",
                             systemImage: "books.vertical",
-                            description: Text(scope == .library ? "Add a book from All Books to get started." : "Try another title, author, or genre.")
+                            description: Text(scope == .library ? "Borrow a book from All Books to get started." : "Try another title, author, or genre.")
                         )
                     } else {
                         List(filtered) { book in
@@ -68,16 +68,16 @@ struct BrowseBooksView: View {
                             .swipeActions(edge: .trailing) {
                                 if auth.role == .reader && scope == .all {
                                     Button {
-                                        Task { await libraryStore.add(book, token: auth.token) }
+                                        Task { await libraryStore.borrow(book, token: auth.token) }
                                     } label: {
-                                        Label("Add", systemImage: "plus")
+                                        Label("Borrow", systemImage: "book.closed")
                                     }
                                     .tint(.green)
                                 } else if auth.role == .reader && scope == .library {
                                     Button(role: .destructive) {
-                                        Task { await libraryStore.remove(book, token: auth.token) }
+                                        Task { await libraryStore.returnBook(book, token: auth.token) }
                                     } label: {
-                                        Label("Remove", systemImage: "trash")
+                                        Label("Return", systemImage: "arrow.uturn.backward")
                                     }
                                 }
                             }
