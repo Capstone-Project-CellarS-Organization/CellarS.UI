@@ -4,11 +4,39 @@ import SwiftUI
 struct BookReaderView: View {
     let fileURL: URL
     let title: String
+    let watermark: String
 
     var body: some View {
-        PDFDocumentView(fileURL: fileURL)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+        ZStack {
+            PDFDocumentView(fileURL: fileURL)
+            WatermarkOverlay(text: watermark)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct WatermarkOverlay: View {
+    let text: String
+
+    var body: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 110) {
+                ForEach(0..<7, id: \.self) { _ in
+                    HStack(spacing: 55) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            Text(text)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.secondary.opacity(0.22))
+                        }
+                    }
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .rotationEffect(.degrees(-28))
+        }
     }
 }
 

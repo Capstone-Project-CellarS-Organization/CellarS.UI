@@ -14,7 +14,14 @@ struct BookDetailView: View {
         ZStack {
             Color(hex: 0xB7F9F5).ignoresSafeArea(edges: .top)
             ScrollView {
-                BookHeaderView(book: book, onRead: openBook, onDownload: downloadBook)
+                BookHeaderView(
+                    book: book,
+                    isReader: auth.role == .reader,
+                    isInLibrary: isInLibrary,
+                    onAddToLibrary: addToLibrary,
+                    onRead: openBook,
+                    onDownload: downloadBook
+                )
                     .padding(.horizontal)
                     .padding(.top)
                 Text(book.description ?? "No description available.")
@@ -27,10 +34,10 @@ struct BookDetailView: View {
             }
             .navigationTitle(book.title)
         }
-        .sheet(isPresented: $showingReader) {
+        .sheet(isPresented: $showingReader, onDismiss: removeTemporaryReaderFile) {
             NavigationStack {
                 if let readerURL {
-                    BookReaderView(fileURL: readerURL, title: book.title)
+                    BookReaderView(fileURL: readerURL, title: book.title, watermark: auth.email ?? "")
                 }
             }
         }
@@ -42,6 +49,21 @@ struct BookDetailView: View {
         } message: {
             Text(alertMessage ?? "")
         }
+        .task {
+            guard auth.role == .reader else { return }
+            await libraryStore.load(token: auth.token)
+        }
+        .onChange(of: libraryStore.errorMessage) { _, message in
+            if let message { alertMessage = message }
+        }
+    }
+
+    private var isInLibrary: Bool {
+        libraryStore.library.contains { $0.id == book.id }
+    }
+
+    private func addToLibrary() {
+        Task { await libraryStore.add(book, token: auth.token) }
     }
 
     private func openBook() {
@@ -55,8 +77,16 @@ struct BookDetailView: View {
         Task {
             await fetchBook(forceRefresh: true)
             if readerURL != nil {
-                alertMessage = "The PDF is saved in the app cache and can be read again while it remains on this device."
+                removeTemporaryReaderFile()
+                alertMessage = "An encrypted copy is saved on this device and can be read again while it remains available."
             }
+        }
+    }
+
+    private func removeTemporaryReaderFile() {
+        if let readerURL {
+            libraryStore.removeReadingCopy(at: readerURL)
+            self.readerURL = nil
         }
     }
 

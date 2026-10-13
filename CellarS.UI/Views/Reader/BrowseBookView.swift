@@ -4,12 +4,11 @@ struct BrowseBooksView: View {
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var libraryStore = LibraryStore()
     @State private var query = ""
-    @State private var scope: Scope = .sample
+    @State private var scope: Scope = .all
 
     enum Scope: String, CaseIterable, Identifiable {
         case all = "All Books"
         case library = "My Library"
-        case sample = "Featured"
         var id: String { rawValue }
     }
 
@@ -17,7 +16,6 @@ struct BrowseBooksView: View {
         switch scope {
         case .all: libraryStore.books
         case .library: libraryStore.library
-        case .sample: sampleBooks
         }
     }
 
@@ -37,13 +35,15 @@ struct BrowseBooksView: View {
                 Color(hex: 0xB7F9F5).ignoresSafeArea()
 
                 VStack(spacing: 10) {
-                    Picker("Book list", selection: $scope) {
-                        ForEach(Scope.allCases) { option in
-                            Text(option.rawValue).tag(option)
+                    if auth.role == .reader {
+                        Picker("Book list", selection: $scope) {
+                            ForEach(Scope.allCases) { option in
+                                Text(option.rawValue).tag(option)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal)
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
 
                     TextField("Search books, authors, genres", text: $query)
                         .textFieldStyle(.roundedBorder)
@@ -66,14 +66,14 @@ struct BrowseBooksView: View {
                                 BookListItem(book: book)
                             }
                             .swipeActions(edge: .trailing) {
-                                if scope == .all {
+                                if auth.role == .reader && scope == .all {
                                     Button {
                                         Task { await libraryStore.add(book, token: auth.token) }
                                     } label: {
                                         Label("Add", systemImage: "plus")
                                     }
                                     .tint(.green)
-                                } else if scope == .library {
+                                } else if auth.role == .reader && scope == .library {
                                     Button(role: .destructive) {
                                         Task { await libraryStore.remove(book, token: auth.token) }
                                     } label: {
@@ -84,12 +84,12 @@ struct BrowseBooksView: View {
                         }
                         .listStyle(.plain)
                         .scrollContentBackground(.hidden)
-                        .refreshable { await libraryStore.load(token: auth.token) }
+                        .refreshable { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
                     }
                 }
                 .navigationTitle("Browse")
             }
-            .task { await libraryStore.load(token: auth.token) }
+            .task { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
             .alert("Library", isPresented: Binding(
                 get: { libraryStore.errorMessage != nil },
                 set: { if !$0 { libraryStore.errorMessage = nil } }
