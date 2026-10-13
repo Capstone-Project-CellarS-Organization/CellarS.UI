@@ -54,6 +54,7 @@ final class LibraryStore: ObservableObject {
         do {
             try await send("reader/library/\(book.id)", method: "DELETE", token: token)
             library.removeAll { $0.id == book.id }
+            removeCachedContent(bookID: book.id)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -111,6 +112,22 @@ final class LibraryStore: ObservableObject {
         )
         try writeReadingCopy(clearPDF, to: readingCopy)
         return readingCopy
+    }
+
+    private func removeCachedContent(bookID: Int) {
+        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CellarSBooks", isDirectory: true)
+        let protectedCopy = booksDirectory.appendingPathComponent("\(bookID).sealed")
+        try? FileManager.default.removeItem(at: protectedCopy)
+
+        let readingDirectory = booksDirectory.appendingPathComponent("Reading", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: readingDirectory,
+            includingPropertiesForKeys: nil
+        ) else { return }
+        for file in files where file.lastPathComponent.hasPrefix("\(bookID)-") && file.pathExtension == "pdf" {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     func removeReadingCopy(at url: URL) {
