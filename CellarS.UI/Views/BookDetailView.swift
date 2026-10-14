@@ -113,14 +113,14 @@ struct BookDetailView: View {
     }
 
     private func fetchBook(forceRefresh: Bool) async {
-        guard let token = auth.token else {
+        guard let token = auth.token, let userID = auth.userID else {
             alertMessage = "Sign in to read this book."
             return
         }
         isBusy = true
         defer { isBusy = false }
         do {
-            readerURL = try await libraryStore.downloadContent(bookID: book.id, token: token, forceRefresh: forceRefresh)
+            readerURL = try await libraryStore.downloadContent(bookID: book.id, userID: userID, token: token, forceRefresh: forceRefresh)
         } catch {
             if error.localizedDescription.contains("expired") {
                 await libraryStore.load(token: token)

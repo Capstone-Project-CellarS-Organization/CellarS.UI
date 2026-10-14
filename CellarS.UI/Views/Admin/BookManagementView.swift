@@ -21,6 +21,7 @@ struct BookManagementView: View {
                             Text("\(book.author) · \(book.publisherName)")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                            Text("Rights holder: \(book.rightsHolderName ?? "Missing")")
 
                             Text(book.rightsType == "PublicDomain" ? "Public domain" : (book.licenseName ?? "Open license"))
                                 .font(.subheadline.weight(.medium))
@@ -37,7 +38,7 @@ struct BookManagementView: View {
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .tint(.green)
-                                .disabled(workingIDs.contains(book.id) || book.rightsEvidenceUrl == nil)
+                                .disabled(workingIDs.contains(book.id) || book.rightsEvidenceUrl == nil || book.rightsHolderName == nil)
 
                                 Button("Reject", role: .destructive) {
                                     Task { await review(book, approve: false) }
@@ -92,7 +93,7 @@ struct BookManagementView: View {
 
         do {
             let path = approve ? "admin/books/\(book.id)/approve" : "admin/books/\(book.id)/reject"
-            let body = approve ? ReviewBody(note: "Rights evidence reviewed") : ReviewBody(reason: "Rights evidence could not be verified")
+            let body = approve ? ReviewBody(note: "Rights evidence reviewed", rightsReviewed: true) : ReviewBody(reason: "Rights evidence could not be verified")
             try await send(path, token: token, body: body)
             books.removeAll { $0.id == book.id }
         } catch {
@@ -131,6 +132,7 @@ struct BookManagementView: View {
 private struct ReviewBody: Encodable {
     var note: String? = nil
     var reason: String? = nil
+    var rightsReviewed: Bool = false
 }
 
 private struct BookReviewError: Decodable {

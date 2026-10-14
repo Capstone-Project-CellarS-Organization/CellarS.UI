@@ -69,6 +69,7 @@ final class AuthStore: ObservableObject {
     @Published private(set) var isAuthenticated = false
     @Published private(set) var token: String?
     @Published private(set) var email: String?
+    @Published private(set) var userID: String?
     @Published private(set) var name: String?
     @Published private(set) var role: UserRole = .reader
     @Published private(set) var isBusy = false
@@ -401,6 +402,7 @@ final class AuthStore: ObservableObject {
     }
 
     private func apply(_ user: AuthUserDTO) {
+        userID = user.id
         name = user.name
         email = user.email
         role = user.role
@@ -515,6 +517,7 @@ final class AuthStore: ObservableObject {
 
         token = nil
         email = nil
+        userID = nil
         name = nil
         role = .reader
 

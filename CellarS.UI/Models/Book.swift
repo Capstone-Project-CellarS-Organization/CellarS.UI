@@ -22,6 +22,7 @@ struct Book: Identifiable, Codable, Hashable {
     let rightsType: String? = nil
     let licenseName: String? = nil
     let rightsEvidenceUrl: String? = nil
+    let rightsHolderName: String? = nil
     let loanBorrowedAt: String? = nil
     let loanDueAt: String? = nil
     let loanStatus: String? = nil
@@ -40,6 +41,7 @@ struct Book: Identifiable, Codable, Hashable {
         case rightsType
         case licenseName
         case rightsEvidenceUrl
+        case rightsHolderName
         case loanBorrowedAt
         case loanDueAt
         case loanStatus

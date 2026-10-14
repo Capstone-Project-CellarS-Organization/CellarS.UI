@@ -12,6 +12,7 @@ struct PublisherUploadView: View {
     @State private var isbn = ""
     @State private var publishedDate = Date()
     @State private var rightsType = "PublicDomain"
+    @State private var rightsHolderName = ""
     @State private var licenseName = ""
     @State private var rightsEvidenceUrl = ""
     @State private var rightsConfirmed = false
@@ -39,6 +40,7 @@ struct PublisherUploadView: View {
                 }
 
                 Section("Sharing Rights") {
+                    TextField("Rights holder name", text: $rightsHolderName)
                     Picker("Rights type", selection: $rightsType) {
                         Text("Public domain").tag("PublicDomain")
                         Text("Open license").tag("OpenLicense")
@@ -111,6 +113,7 @@ struct PublisherUploadView: View {
         return !title.trimmingCharacters(in: .whitespaces).isEmpty
             && !author.trimmingCharacters(in: .whitespaces).isEmpty
             && !genre.trimmingCharacters(in: .whitespaces).isEmpty
+            && !rightsHolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && (rightsType != "OpenLicense" || !licenseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             && URL(string: rightsEvidenceUrl)?.scheme == "https"
             && rightsConfirmed
@@ -151,6 +154,7 @@ struct PublisherUploadView: View {
                     rightsType: rightsType,
                     licenseName: rightsType == "OpenLicense" ? licenseName.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
                     rightsEvidenceUrl: rightsEvidenceUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+                    rightsHolderName: rightsHolderName.trimmingCharacters(in: .whitespacesAndNewlines),
                     rightsConfirmed: rightsConfirmed
                 )
                 request.httpBody = try JSONEncoder().encode(body)
@@ -210,6 +214,7 @@ struct PublisherUploadView: View {
         isbn = ""
         publishedDate = Date()
         rightsType = "PublicDomain"
+        rightsHolderName = ""
         licenseName = ""
         rightsEvidenceUrl = ""
         rightsConfirmed = false

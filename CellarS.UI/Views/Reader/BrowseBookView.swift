@@ -75,7 +75,7 @@ struct BrowseBooksView: View {
                                     .tint(.green)
                                 } else if auth.role == .reader && scope == .library {
                                     Button(role: .destructive) {
-                                        Task { await libraryStore.returnBook(book, token: auth.token) }
+                                        Task { await libraryStore.returnBook(book, userID: auth.userID, token: auth.token) }
                                     } label: {
                                         Label("Return", systemImage: "arrow.uturn.backward")
                                     }

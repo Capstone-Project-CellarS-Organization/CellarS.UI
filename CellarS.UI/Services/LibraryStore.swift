@@ -54,18 +54,21 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func returnBook(_ book: Book, token: String?) async {
+    func returnBook(_ book: Book, userID: String?, token: String?) async {
         do {
             try await send("reader/library/\(book.id)", method: "DELETE", token: token)
             library.removeAll { $0.id == book.id }
-            removeCachedContent(bookID: book.id)
+            if let userID { removeCachedContent(bookID: book.id, userID: userID) }
             if let token { UserDefaults.standard.removeObject(forKey: loanEntitlementKey(bookID: book.id, token: token)) }
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    func downloadContent(bookID: Int, token: String, forceRefresh: Bool = false) async throws -> URL {
+    func downloadContent(bookID: Int, userID: String, token: String, forceRefresh: Bool = false) async throws -> URL {
+        guard let numericID = Int(userID), numericID > 0 else {
+            throw LibraryError.message("The reader account could not be identified.")
+        }
         var dueDate: Date?
         do {
             let currentLoans: [Book] = try await request("reader/library", token: token)
@@ -77,12 +80,11 @@ final class LibraryStore: ObservableObject {
             dueDate = timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
         }
         guard let dueDate, dueDate > Date() else {
-            removeCachedContent(bookID: bookID)
+            removeCachedContent(bookID: bookID, userID: userID)
             throw LibraryError.message("This loan has expired. Borrow the book again to continue reading.")
         }
 
-        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CellarSBooks", isDirectory: true)
+        let booksDirectory = cacheDirectory(userID: userID)
         let readingDirectory = booksDirectory.appendingPathComponent("Reading", isDirectory: true)
         try FileManager.default.createDirectory(at: readingDirectory, withIntermediateDirectories: true)
 
@@ -90,7 +92,16 @@ final class LibraryStore: ObservableObject {
         let readingCopy = readingDirectory.appendingPathComponent("\(bookID)-\(UUID().uuidString).pdf")
 
         if !forceRefresh, FileManager.default.fileExists(atPath: protectedCopy.path) {
-            let encryptionKey = try cacheEncryptionKey()
+            do {
+                try await checkCachedBookAccess(bookID: bookID, token: token)
+            } catch let error as LibraryError {
+                try? FileManager.default.removeItem(at: protectedCopy)
+                throw error
+            } catch {
+                // Continue with an unexpired cached loan when the device is offline.
+            }
+
+            let encryptionKey = try cacheEncryptionKey(userID: userID)
             do {
                 let encrypted = try Data(contentsOf: protectedCopy)
                 let sealedBox = try AES.GCM.SealedBox(combined: encrypted)
@@ -122,7 +133,7 @@ final class LibraryStore: ObservableObject {
         guard clearPDF.starts(with: Data("%PDF-".utf8)) else {
             throw LibraryError.message("The server did not return a valid PDF.")
         }
-        guard let encrypted = try AES.GCM.seal(clearPDF, using: cacheEncryptionKey()).combined else {
+        guard let encrypted = try AES.GCM.seal(clearPDF, using: cacheEncryptionKey(userID: userID)).combined else {
             throw LibraryError.message("The book could not be protected for offline reading.")
         }
         try encrypted.write(to: protectedCopy, options: .atomic)
@@ -134,9 +145,28 @@ final class LibraryStore: ObservableObject {
         return readingCopy
     }
 
-    private func removeCachedContent(bookID: Int) {
-        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CellarSBooks", isDirectory: true)
+    private func checkCachedBookAccess(bookID: Int, token: String) async throws {
+        var request = URLRequest(url: baseURL.appendingPathComponent("books/\(bookID)/content"))
+        request.httpMethod = "HEAD"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 10
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw LibraryError.message("The server returned an unexpected response.")
+        }
+        if (200...299).contains(http.statusCode) { return }
+        if http.statusCode == 401 || http.statusCode == 403 || http.statusCode == 404 {
+            let message = (try? JSONDecoder().decode(APIError.self, from: data).error)
+                ?? "This book is no longer available in your library."
+            throw LibraryError.message(message)
+        }
+        throw URLError(.badServerResponse)
+    }
+
+    private func removeCachedContent(bookID: Int, userID: String) {
+        let booksDirectory = cacheDirectory(userID: userID)
         let protectedCopy = booksDirectory.appendingPathComponent("\(bookID).sealed")
         try? FileManager.default.removeItem(at: protectedCopy)
 
@@ -182,11 +212,11 @@ final class LibraryStore: ObservableObject {
         try? FileManager.default.removeItem(at: url)
     }
 
-    private func cacheEncryptionKey() throws -> SymmetricKey {
+    private func cacheEncryptionKey(userID: String) throws -> SymmetricKey {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: cacheKeychainService,
-            kSecAttrAccount as String: "aes-256-key",
+            kSecAttrAccount as String: "aes-256-key-\(userID)",
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -204,13 +234,13 @@ final class LibraryStore: ObservableObject {
         let addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: cacheKeychainService,
-            kSecAttrAccount as String: "aes-256-key",
+            kSecAttrAccount as String: "aes-256-key-\(userID)",
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: keyData
         ]
         let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
         if addStatus == errSecDuplicateItem {
-            return try cacheEncryptionKey()
+            return try cacheEncryptionKey(userID: userID)
         }
         guard addStatus == errSecSuccess else {
             throw LibraryError.message("The protected book cache could not be created.")
@@ -236,22 +266,43 @@ final class LibraryStore: ObservableObject {
         for file in files where file.pathExtension.lowercased() == "pdf" {
             try? FileManager.default.removeItem(at: file)
         }
+        for file in files where file.pathExtension.lowercased() == "sealed" {
+            try? FileManager.default.removeItem(at: file)
+        }
+        let oldKey: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: cacheKeychainService,
+            kSecAttrAccount as String: "aes-256-key"
+        ]
+        SecItemDelete(oldKey as CFDictionary)
+    }
+
+    private func cacheDirectory(userID: String) -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CellarSBooks", isDirectory: true)
+            .appendingPathComponent(userID, isDirectory: true)
     }
 
     private func removeExpiredReadingFiles() {
-        let readingDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CellarSBooks/Reading", isDirectory: true)
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: readingDirectory,
-            includingPropertiesForKeys: [.contentModificationDateKey]
+        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CellarSBooks", isDirectory: true)
+        guard let directories = try? FileManager.default.contentsOfDirectory(
+            at: booksDirectory, includingPropertiesForKeys: nil
         ) else { return }
-
         let expiration = Date().addingTimeInterval(-60 * 60)
-        for file in files {
-            let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                ?? .distantPast
-            if changed < expiration {
-                try? FileManager.default.removeItem(at: file)
+        for directory in directories {
+            guard directory.lastPathComponent == "Reading" || Int(directory.lastPathComponent) != nil else { continue }
+            let readingDirectory = directory.lastPathComponent == "Reading"
+                ? directory : directory.appendingPathComponent("Reading", isDirectory: true)
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: readingDirectory, includingPropertiesForKeys: [.contentModificationDateKey]
+            ) else { continue }
+            for file in files where file.pathExtension.lowercased() == "pdf" {
+                let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                    ?? .distantPast
+                if changed < expiration {
+                    try? FileManager.default.removeItem(at: file)
+                }
             }
         }
     }

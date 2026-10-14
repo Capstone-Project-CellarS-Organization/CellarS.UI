@@ -127,6 +127,7 @@ private struct PublisherRightsEditor: View {
     @State private var rightsType: String
     @State private var licenseName: String
     @State private var evidenceURL: String
+    @State private var rightsHolderName: String
     @State private var confirmed = false
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -137,12 +138,14 @@ private struct PublisherRightsEditor: View {
         _rightsType = State(initialValue: book.rightsType ?? "PublicDomain")
         _licenseName = State(initialValue: book.licenseName ?? "")
         _evidenceURL = State(initialValue: book.rightsEvidenceUrl ?? "")
+        _rightsHolderName = State(initialValue: book.rightsHolderName ?? "")
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("\(book.title) rights") {
+                    TextField("Rights holder name", text: $rightsHolderName)
                     Picker("Rights type", selection: $rightsType) {
                         Text("Public domain").tag("PublicDomain")
                         Text("Open license").tag("OpenLicense")
@@ -166,7 +169,7 @@ private struct PublisherRightsEditor: View {
                     Button("Submit for review") {
                         Task { await save() }
                     }
-                    .disabled(isSaving || !confirmed || URL(string: evidenceURL)?.scheme != "https"
+                    .disabled(isSaving || !confirmed || rightsHolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || URL(string: evidenceURL)?.scheme != "https"
                         || (rightsType == "OpenLicense" && licenseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
@@ -193,6 +196,7 @@ private struct PublisherRightsEditor: View {
             let rightsType: String
             let licenseName: String?
             let rightsEvidenceUrl: String
+            let rightsHolderName: String
             let rightsConfirmed: Bool
         }
         var request = URLRequest(url: APIConfiguration.baseURL.appendingPathComponent("books/\(book.id)/rights"))
@@ -203,6 +207,7 @@ private struct PublisherRightsEditor: View {
             rightsType: rightsType,
             licenseName: rightsType == "OpenLicense" ? licenseName.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
             rightsEvidenceUrl: evidenceURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            rightsHolderName: rightsHolderName.trimmingCharacters(in: .whitespacesAndNewlines),
             rightsConfirmed: confirmed
         ))
 
