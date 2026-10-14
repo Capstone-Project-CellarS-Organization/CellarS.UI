@@ -65,23 +65,25 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func downloadContent(bookID: Int, userID: String, token: String, forceRefresh: Bool = false) async throws -> URL {
+    func downloadContent(bookID: Int, userID: String, token: String, forceRefresh: Bool = false, assignedToClass: Bool = false) async throws -> URL {
         guard let numericID = Int(userID), numericID > 0 else {
             throw LibraryError.message("The reader account could not be identified.")
         }
         var dueDate: Date?
-        do {
-            let currentLoans: [Book] = try await request("reader/library", token: token)
-            library = currentLoans
-            saveLoanEntitlements(currentLoans, token: token)
-            dueDate = currentLoans.first(where: { $0.id == bookID })?.loanDueDate
-        } catch is URLError {
-            let timestamp = UserDefaults.standard.double(forKey: loanEntitlementKey(bookID: bookID, token: token))
-            dueDate = timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
-        }
-        guard let dueDate, dueDate > Date() else {
-            removeCachedContent(bookID: bookID, userID: userID)
-            throw LibraryError.message("This loan has expired. Borrow the book again to continue reading.")
+        if !assignedToClass {
+            do {
+                let currentLoans: [Book] = try await request("reader/library", token: token)
+                library = currentLoans
+                saveLoanEntitlements(currentLoans, token: token)
+                dueDate = currentLoans.first(where: { $0.id == bookID })?.loanDueDate
+            } catch is URLError {
+                let timestamp = UserDefaults.standard.double(forKey: loanEntitlementKey(bookID: bookID, token: token))
+                dueDate = timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
+            }
+            guard let dueDate, dueDate > Date() else {
+                removeCachedContent(bookID: bookID, userID: userID)
+                throw LibraryError.message("This loan has expired. Borrow the book again to continue reading.")
+            }
         }
 
         let booksDirectory = cacheDirectory(userID: userID)
@@ -99,6 +101,10 @@ final class LibraryStore: ObservableObject {
                 throw error
             } catch {
                 // Continue with an unexpired cached loan when the device is offline.
+                if assignedToClass {
+                    try? FileManager.default.removeItem(at: protectedCopy)
+                    throw LibraryError.message("Connect to the internet to verify your class assignment before reading.")
+                }
             }
 
             let encryptionKey = try cacheEncryptionKey(userID: userID)
