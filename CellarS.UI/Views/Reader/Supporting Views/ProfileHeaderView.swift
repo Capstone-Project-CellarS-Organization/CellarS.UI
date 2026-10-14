@@ -8,20 +8,26 @@
 import SwiftUI
 
 struct ProfileHeaderView: View {
+    @EnvironmentObject private var auth: AuthStore
+    
     var body: some View {
         HStack(spacing: 40) {
-            VStack(spacing: 5) {
-                Image("ProfilePic")
+            VStack(spacing: 8) {
+                Image(systemName: "person.crop.circle.fill")
                     .resizable()
                     .scaledToFit()
-                    .clipShape(Circle())
+                    .foregroundStyle(.secondary)
                     .frame(width: 150, height: 150)
-                
-                Text("User Name")
-                    .font(.title)
-                
-                Text("User Email")
-                    .font(.subheadline)
+                    .accessibilityHidden(true)
+
+                Text(auth.name ?? "User")
+                    .readerFont(.title)
+                    .multilineTextAlignment(.center)
+
+                Text(auth.email ?? "")
+                    .readerFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             
             VStack {
