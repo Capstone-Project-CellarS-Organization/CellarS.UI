@@ -63,14 +63,18 @@ struct BookReaderView: View {
     @State private var originalText = ""
     @State private var simplifiedText = ""
     @State private var showSimplifySheet = false
+    @State private var showClearAllConfirmation = false
     @State private var simplifyError: String?
     // Keep the same PDFView instance while SwiftUI updates the reader.
     @State private var pdfView = ReaderPDFView()
     var body: some View {
-        PDFDocumentView(fileURL: fileURL, pdfView: pdfView)
+        PDFDocumentView(
+            fileURL: fileURL,
+            pdfView: pdfView,
+            onDocumentLoaded: { restoreHighlights() }
+        )
             .onAppear {
                 configureSelectionMenu()
-                restoreHighlights()
             }
             .overlay(alignment: .bottom) {
                 if ttsService.isLoading || ttsService.isPlaying {
@@ -81,6 +85,32 @@ struct BookReaderView: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(role: .destructive) {
+                            showClearAllConfirmation = true
+                        } label: {
+                            Label("Clear All Highlights", systemImage: "highlighter")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("Reader options")
+                }
+            }
+            .confirmationDialog(
+                "Clear All Highlights?",
+                isPresented: $showClearAllConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Clear All Highlights", role: .destructive) {
+                    clearAllHighlights()
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("This will permanently remove all highlights from this book. This action cannot be undone.")
+            }
             .onDisappear {
                 ttsService.stop()
             }
@@ -246,18 +276,66 @@ struct BookReaderView: View {
 
     private func removeSelectedHighlights() {
         guard let selection = pdfView.currentSelection else {
-            print("Select highlighted text to remove")
+            print("DEBUG REMOVE: No text selection was available")
             return
         }
 
-        let overlapping = overlappingHighlights(for: selection.selectionsByLine())
-        guard !overlapping.isEmpty else { return }
-        for (page, annotation) in overlapping {
-            page.removeAnnotation(annotation)
+        let lineSelections = selection.selectionsByLine()
+        guard !lineSelections.isEmpty else {
+            print("DEBUG REMOVE: Selected text has no line bounds")
+            return
+        }
+
+        guard let document = pdfView.document else { return }
+
+        // Remove matching highlights from the persisted model first. PDFKit
+        // annotations are then rebuilt from that authoritative saved state.
+        var highlights = storedHighlights() ?? collectHighlights(from: document)
+        let before = highlights.count
+
+        highlights.removeAll { saved in
+            guard let page = document.page(at: saved.pageIndex) else { return false }
+            let savedBounds = CGRect(
+                x: saved.x, y: saved.y,
+                width: saved.width, height: saved.height
+            )
+            return lineSelections.contains { line in
+                line.pages.contains(where: { $0 === page })
+                    && savedBounds.intersects(line.bounds(for: page))
+            }
+        }
+
+        let removed = before - highlights.count
+        print("DEBUG REMOVE: Matched \(removed) of \(before) saved annotations")
+        guard removed > 0 else { return }
+
+        guard persistHighlights(highlights) else { return }
+        applyHighlights(highlights, to: document)
+        pdfView.clearSelection()
+        pdfView.setNeedsDisplay()
+    }
+
+    // MARK: - Clear All Highlights
+    private func clearAllHighlights() {
+        guard let document = pdfView.document else { return }
+
+        for pageIndex in 0..<document.pageCount {
+            guard let page = document.page(at: pageIndex) else { continue }
+            let highlights = page.annotations.filter { $0.type == "Highlight" }
+            for annotation in highlights {
+                page.removeAnnotation(annotation)
+            }
         }
 
         pdfView.clearSelection()
-        saveHighlights()
+        // Store an explicit empty list for this book immediately.
+        do {
+            let emptyHighlights = try JSONEncoder().encode([SavedHighlight]())
+            UserDefaults.standard.set(emptyHighlights, forKey: highlightStorageKey)
+        } catch {
+            print("Failed to clear saved highlights: \(error)")
+        }
+        pdfView.setNeedsDisplay()
     }
 
     private func overlappingHighlights(
@@ -287,79 +365,86 @@ struct BookReaderView: View {
     }
 
     // MARK: - Save / Restore Highlights
-    private func saveHighlights() {
-        guard let document = pdfView.document else { return }
-        var savedHighlights: [SavedHighlight] = []
+    private func collectHighlights(from document: PDFDocument) -> [SavedHighlight] {
+        var result: [SavedHighlight] = []
         for pageIndex in 0..<document.pageCount {
             guard let page = document.page(at: pageIndex) else { continue }
             for annotation in page.annotations where annotation.type == "Highlight" {
                 let bounds = annotation.bounds
-                savedHighlights.append(
-                    SavedHighlight(
-                        pageIndex: pageIndex,
-                        x: bounds.origin.x,
-                        y: bounds.origin.y,
-                        width: bounds.width,
-                        height: bounds.height,
-                        color: HighlightColor.matching(annotation.color).rawValue
-                    )
-                )
+                result.append(SavedHighlight(
+                    pageIndex: pageIndex,
+                    x: bounds.origin.x,
+                    y: bounds.origin.y,
+                    width: bounds.width,
+                    height: bounds.height,
+                    color: HighlightColor.matching(annotation.color).rawValue
+                ))
             }
-
         }
+        return result
+    }
 
+    private func storedHighlights() -> [SavedHighlight]? {
+        guard let data = UserDefaults.standard.data(forKey: highlightStorageKey) else {
+            return nil
+        }
         do {
-            let data = try JSONEncoder().encode(savedHighlights)
+            return try JSONDecoder().decode([SavedHighlight].self, from: data)
+        } catch {
+            print("Failed to decode saved highlights: \(error)")
+            return nil
+        }
+    }
+
+    @discardableResult
+    private func persistHighlights(_ highlights: [SavedHighlight]) -> Bool {
+        do {
+            let data = try JSONEncoder().encode(highlights)
             UserDefaults.standard.set(data, forKey: highlightStorageKey)
-            print("Saved \(savedHighlights.count) highlight(s)")
+            print("Saved \(highlights.count) highlight(s)")
+            print("DEBUG SAVE: \(highlights.map { "\($0.pageIndex)-\($0.color ?? "nil")" })")
+            return true
         } catch {
             print("Failed to save highlights: \(error)")
+            return false
+        }
+    }
+
+    private func applyHighlights(_ highlights: [SavedHighlight], to document: PDFDocument) {
+        for pageIndex in 0..<document.pageCount {
+            guard let page = document.page(at: pageIndex) else { continue }
+            for annotation in page.annotations.filter({ $0.type == "Highlight" }) {
+                page.removeAnnotation(annotation)
+            }
         }
 
+        for saved in highlights {
+            guard let page = document.page(at: saved.pageIndex) else { continue }
+            let bounds = CGRect(
+                x: saved.x, y: saved.y,
+                width: saved.width, height: saved.height
+            )
+            guard !bounds.isEmpty else { continue }
+            let annotation = PDFAnnotation(
+                bounds: bounds, forType: .highlight, withProperties: nil
+            )
+            let color = HighlightColor(rawValue: saved.color ?? "yellow") ?? .yellow
+            annotation.color = color.uiColor.withAlphaComponent(0.5)
+            page.addAnnotation(annotation)
+        }
+    }
+
+    private func saveHighlights() {
+        guard let document = pdfView.document else { return }
+        persistHighlights(collectHighlights(from: document))
     }
 
     private func restoreHighlights() {
         guard let document = pdfView.document,
-            let data = UserDefaults.standard.data(forKey: highlightStorageKey)
-        else {
-            return
-        }
-
-        do {
-            let savedHighlights = try JSONDecoder().decode([SavedHighlight].self, from: data)
-            for saved in savedHighlights {
-                guard let page = document.page(at: saved.pageIndex) else { continue }
-                let bounds = CGRect(
-                    x: saved.x,
-                    y: saved.y,
-                    width: saved.width,
-                    height: saved.height
-                )
-                // Avoid duplicate annotations when the view appears again.
-                let alreadyExists = page.annotations.contains {
-                    $0.type == "Highlight"
-                        && abs($0.bounds.minX - bounds.minX) < 0.5
-                        && abs($0.bounds.minY - bounds.minY) < 0.5
-                        && abs($0.bounds.width - bounds.width) < 0.5
-                        && abs($0.bounds.height - bounds.height) < 0.5
-                }
-
-                if alreadyExists { continue }
-                let annotation = PDFAnnotation(
-                    bounds: bounds,
-                    forType: .highlight,
-                    withProperties: nil
-                )
-                let color = HighlightColor(rawValue: saved.color ?? "yellow") ?? .yellow
-                annotation.color = color.uiColor.withAlphaComponent(0.5)
-                page.addAnnotation(annotation)
-            }
-
-            print("Restored \(savedHighlights.count) highlight(s)")
-        } catch {
-            print("Failed to restore highlights: \(error)")
-        }
-
+              let highlights = storedHighlights() else { return }
+        applyHighlights(highlights, to: document)
+        print("Restored \(highlights.count) highlight(s)")
+        print("DEBUG RESTORE: \(highlights.map { "\($0.pageIndex)-\($0.color ?? "nil")" })")
     }
 
     private var highlightStorageKey: String {
@@ -430,17 +515,21 @@ private struct SavedHighlight: Codable {
 private struct PDFDocumentView: UIViewRepresentable {
     let fileURL: URL
     let pdfView: ReaderPDFView
+    let onDocumentLoaded: () -> Void
+
     func makeUIView(context: Context) -> ReaderPDFView {
         pdfView.autoScales = true
         pdfView.displayMode = .singlePageContinuous
         pdfView.displayDirection = .vertical
         pdfView.document = PDFDocument(url: fileURL)
+        onDocumentLoaded()
         return pdfView
     }
 
     func updateUIView(_ view: ReaderPDFView, context: Context) {
         if view.document?.documentURL != fileURL {
             view.document = PDFDocument(url: fileURL)
+            onDocumentLoaded()
         }
 
     }
