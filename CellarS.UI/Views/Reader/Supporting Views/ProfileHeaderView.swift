@@ -12,23 +12,7 @@ struct ProfileHeaderView: View {
     
     var body: some View {
         HStack(spacing: 40) {
-            VStack(spacing: 8) {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 150, height: 150)
-                    .accessibilityHidden(true)
-
-                Text(auth.name ?? "User")
-                    .readerFont(.title)
-                    .multilineTextAlignment(.center)
-
-                Text(auth.email ?? "")
-                    .readerFont(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+            UserProfileDetailsView()
             
             VStack {
                 Image(systemName: "wallet.bifold")
