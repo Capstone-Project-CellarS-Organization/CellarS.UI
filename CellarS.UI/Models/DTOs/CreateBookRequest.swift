@@ -18,5 +18,6 @@ struct CreateBookRequest: Codable {
     let rightsType: String
     let licenseName: String?
     let rightsEvidenceUrl: String
+    let rightsHolderName: String
     let rightsConfirmed: Bool
 }

@@ -9,6 +9,7 @@ struct BookDetailView: View {
     @State private var showingReader = false
 
     let book: Book
+    var isAssigned = false
 
     var body: some View {
         ZStack {
@@ -16,7 +17,7 @@ struct BookDetailView: View {
             ScrollView {
                 BookHeaderView(
                     book: book,
-                    isReader: auth.role == .reader,
+                    isReader: auth.role == .reader || (auth.role == .student && isAssigned),
                     isInLibrary: isInLibrary,
                     onAddToLibrary: addToLibrary,
                     onRead: openBook,
@@ -72,7 +73,7 @@ struct BookDetailView: View {
             Text(alertMessage ?? "")
         }
         .task {
-            guard auth.role == .reader else { return }
+                    guard auth.role == .reader else { return }
             await libraryStore.load(token: auth.token)
         }
         .onChange(of: libraryStore.errorMessage) { _, message in
@@ -81,7 +82,7 @@ struct BookDetailView: View {
     }
 
     private var isInLibrary: Bool {
-        libraryStore.library.contains { $0.id == book.id }
+        (auth.role == .student && isAssigned) || libraryStore.library.contains { $0.id == book.id }
     }
 
     private func addToLibrary() {
@@ -113,14 +114,20 @@ struct BookDetailView: View {
     }
 
     private func fetchBook(forceRefresh: Bool) async {
-        guard let token = auth.token else {
+        guard let token = auth.token, let userID = auth.userID else {
             alertMessage = "Sign in to read this book."
             return
         }
         isBusy = true
         defer { isBusy = false }
         do {
-            readerURL = try await libraryStore.downloadContent(bookID: book.id, token: token, forceRefresh: forceRefresh)
+            readerURL = try await libraryStore.downloadContent(
+                bookID: book.id,
+                userID: userID,
+                token: token,
+                forceRefresh: forceRefresh,
+                assignedToClass: auth.role == .student && isAssigned
+            )
         } catch {
             if error.localizedDescription.contains("expired") {
                 await libraryStore.load(token: token)
