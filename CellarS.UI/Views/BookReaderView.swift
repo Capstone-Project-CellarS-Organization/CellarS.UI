@@ -71,10 +71,14 @@ struct BookReaderView: View {
         PDFDocumentView(
             fileURL: fileURL,
             pdfView: pdfView,
-            onDocumentLoaded: { restoreHighlights() }
+            onDocumentLoaded: {
+                restoreHighlights()
+                restoreReadingProgress()
+            }
         )
             .onAppear {
                 configureSelectionMenu()
+                configureProgressTracking()
             }
             .overlay(alignment: .bottom) {
                 if ttsService.isLoading || ttsService.isPlaying {
@@ -112,6 +116,7 @@ struct BookReaderView: View {
                 Text("This will permanently remove all highlights from this book. This action cannot be undone.")
             }
             .onDisappear {
+                saveReadingProgress()
                 ttsService.stop()
             }
             .sheet(isPresented: $showSimplifySheet) {
@@ -133,6 +138,42 @@ struct BookReaderView: View {
             } message: {
                 Text(simplifyError ?? "")
             }
+    }
+
+    // MARK: - Save Reading Progress
+    private var readingProgressKey: String {
+        "reading_progress_\(fileURL.lastPathComponent)"
+    }
+
+    private func configureProgressTracking() {
+        pdfView.onPageChanged = { [self] in
+            saveReadingProgress()
+        }
+    }
+
+    private func saveReadingProgress() {
+        guard let document = pdfView.document,
+              let page = pdfView.currentPage else { return }
+        let pageIndex = document.index(for: page)
+        guard pageIndex >= 0 else { return }
+        UserDefaults.standard.set(pageIndex, forKey: readingProgressKey)
+        print("DEBUG PROGRESS SAVE: page \(pageIndex + 1)")
+    }
+
+    private func restoreReadingProgress() {
+        guard let document = pdfView.document,
+              UserDefaults.standard.object(forKey: readingProgressKey) != nil else { return }
+        let pageIndex = UserDefaults.standard.integer(forKey: readingProgressKey)
+        guard pageIndex >= 0, pageIndex < document.pageCount,
+              let page = document.page(at: pageIndex) else { return }
+        pdfView.restorePageIndex = pageIndex
+        // PDFView needs its layout before navigating to a saved page.
+        DispatchQueue.main.async { [pdfView] in
+            guard pdfView.document === document else { return }
+            pdfView.go(to: page)
+            pdfView.restorePageIndex = nil
+            print("DEBUG PROGRESS RESTORE: page \(pageIndex + 1)")
+        }
     }
 
     // MARK: - TTS Playback Controls
@@ -544,6 +585,38 @@ private final class ReaderPDFView: PDFView {
     var onRemoveHighlight: (() -> Void)?
     var onSimplify: (() -> Void)?
     var onSpeak: (() -> Void)?
+    var onPageChanged: (() -> Void)?
+    var restorePageIndex: Int?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pageDidChange),
+            name: Notification.Name.PDFViewPageChanged,
+            object: self
+        )
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pageDidChange),
+            name: Notification.Name.PDFViewPageChanged,
+            object: self
+        )
+    }
+
+    @objc private func pageDidChange() {
+        guard restorePageIndex == nil else { return }
+        onPageChanged?()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         guard builder.system == .context else { return }
