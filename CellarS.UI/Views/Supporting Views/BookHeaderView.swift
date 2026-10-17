@@ -2,6 +2,9 @@ import SwiftUI
 
 struct BookHeaderView: View {
     let book: Book
+    var isReader = true
+    var isInLibrary = true
+    var onAddToLibrary: () -> Void = {}
     var onRead: () -> Void = {}
     var onDownload: () -> Void = {}
 
@@ -19,15 +22,23 @@ struct BookHeaderView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                HStack(spacing: 12) {
-                    Button("Read", action: onRead)
-                        .buttonStyle(.borderedProminent)
-                        .tint(.green)
-                    Button("Download", action: onDownload)
-                        .buttonStyle(.borderedProminent)
-                        .tint(.blue)
+                if isReader {
+                    HStack(spacing: 12) {
+                        if isInLibrary {
+                            Button("Read", action: onRead)
+                                .buttonStyle(.borderedProminent)
+                                .tint(.green)
+                            Button("Download", action: onDownload)
+                                .buttonStyle(.borderedProminent)
+                                .tint(.blue)
+                        } else {
+                            Button("Borrow", action: onAddToLibrary)
+                                .buttonStyle(.borderedProminent)
+                                .tint(.green)
+                        }
+                    }
+                    .padding(.top)
                 }
-                .padding(.top)
             }
         }
     }

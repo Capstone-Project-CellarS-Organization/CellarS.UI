@@ -8,7 +8,7 @@
 //import SwiftUI
 
 /*struct SettingsView: View {
-    
+
  //for now this is empty because it has not been discussed but the implementation I am thinking of going for should contain:
     /*
      1.)Payment Information/ subscription plan
@@ -23,22 +23,24 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @EnvironmentObject private var auth: AuthStore
+
     @State private var selection = 0
-    
+
     var body: some View {
         ZStack {
             Color(hex: 0xB7F9F5)
                 .edgesIgnoringSafeArea(.top)
-            
+
             VStack {
                 ScrollView {
-                    
+
                     // Appearance
                     VStack {
                         Text("Appearance")
                             .font(.title2)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        
+
                         Picker(selection: $selection, label: Text("Appearance")) {
                             Text("Automatic").tag(0)
                             Text("Light").tag(1)
@@ -47,15 +49,67 @@ struct SettingsView: View {
                         .pickerStyle(.segmented)
                     }
                     .padding()
-                    
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Reading font")
+                            .readerFont(.title2)
+
+                        Toggle(
+                            "Use OpenDyslexic font",
+                            isOn: Binding(
+                                get: { auth.useDyslexicFont },
+                                set: { enabled in
+                                    Task {
+                                        await auth.setDyslexicFont(enabled)
+                                    }
+                                }
+                            )
+                        )
+                        .disabled(auth.isSavingFontPreference)
+                        .accessibilityHint(
+                            "Changes the reader text font and saves your choice to your account."
+                        )
+
+                        Text(
+                            "Your choice is saved to your reader account and restored when you sign in."
+                        )
+                        .readerFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        Text(
+                            "The quick brown fox jumps over the lazy dog. 0123456789"
+                        )
+                        .readerFont(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            .white,
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+
+                        if auth.isSavingFontPreference {
+                            ProgressView("Saving font preference…")
+                        }
+
+                        if let error = auth.fontPreferenceError {
+                            Text(error)
+                                .readerFont(.footnote)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding()
+
                     // Text size
                     VStack {
                         Text("Text Size")
                             .font(.title2)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        
+
                         Slider(value: .constant(25), in: 1...100) {
-                            
+
                         } minimumValueLabel: {
                             Text("T")
                         } maximumValueLabel: {
@@ -64,17 +118,17 @@ struct SettingsView: View {
                         }
                     }
                     .padding()
-                    
+
                     // Other settings
                     VStack {
                         Text("Other settings")
                             .font(.title2)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        
+
                         VStack {
-                            
+
                             Button(action: {
-                                
+
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "wallet.bifold")
@@ -88,9 +142,9 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.white)
-                            
+
                             Button(action: {
-                                
+
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "square.and.arrow.down")
@@ -104,9 +158,9 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.white)
-                            
+
                             Button(action: {
-                                
+
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "text.page.badge.magnifyingglass")
@@ -120,9 +174,9 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.white)
-                            
+
                             Button(action: {
-                                
+
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "questionmark.circle.dashed")
@@ -136,9 +190,9 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.white)
-                            
+
                             Button(action: {
-                                
+
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "icloud.and.arrow.up")
@@ -152,9 +206,11 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.white)
-                            
+
                             Button(action: {
-                                
+                                Task {
+                                    await auth.logout()
+                                }
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "rectangle.portrait.and.arrow.right")
@@ -180,4 +236,5 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView()
+        .environmentObject(AuthStore())
 }

@@ -8,26 +8,16 @@
 import SwiftUI
 
 struct ProfileHeaderView: View {
+    @EnvironmentObject private var auth: AuthStore
+
     var body: some View {
         HStack(spacing: 40) {
-            VStack(spacing: 5) {
-                Image("ProfilePic")
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(Circle())
-                    .frame(width: 150, height: 150)
-                
-                Text("User Name")
-                    .font(.title)
-                
-                Text("User Email")
-                    .font(.subheadline)
-            }
-            
+            UserProfileDetailsView()
+
             VStack {
                 Image(systemName: "wallet.bifold")
                     .font(.system(size: 45))
-                
+
                 Text("$ 429.41")
                     .font(.title2)
             }

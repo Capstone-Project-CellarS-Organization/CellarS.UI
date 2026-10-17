@@ -9,17 +9,42 @@ struct BookDetailView: View {
     @State private var showingReader = false
 
     let book: Book
+    var isAssigned = false
 
     var body: some View {
         ZStack {
             Color(hex: 0xB7F9F5).ignoresSafeArea(edges: .top)
             ScrollView {
-                BookHeaderView(book: book, onRead: openBook, onDownload: downloadBook)
+                BookHeaderView(
+                    book: book,
+                    isReader: auth.role == .reader || (auth.role == .student && isAssigned),
+                    isInLibrary: isInLibrary,
+                    onAddToLibrary: addToLibrary,
+                    onRead: openBook,
+                    onDownload: downloadBook
+                )
                     .padding(.horizontal)
                     .padding(.top)
                 Text(book.description ?? "No description available.")
                     .font(.subheadline)
                     .padding()
+                if let rightsType = book.rightsType {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(rightsType == "PublicDomain" ? "Public domain" : (book.licenseName ?? "Open license"))
+                            .font(.headline)
+                        if let rightsEvidenceUrl = book.rightsEvidenceUrl,
+                           let url = URL(string: rightsEvidenceUrl) {
+                            Link("View rights source", destination: url)
+                        }
+                        if let dueDate = libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate {
+                            Text("Borrowed until \(dueDate.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                }
                 if isBusy {
                     ProgressView("Getting your book…")
                         .padding()
@@ -27,10 +52,15 @@ struct BookDetailView: View {
             }
             .navigationTitle(book.title)
         }
-        .sheet(isPresented: $showingReader) {
+        .sheet(isPresented: $showingReader, onDismiss: removeTemporaryReaderFile) {
             NavigationStack {
                 if let readerURL {
-                    BookReaderView(fileURL: readerURL, title: book.title)
+                    BookReaderView(
+                        fileURL: readerURL,
+                        title: book.title,
+                        watermark: auth.email ?? "",
+                        expiresAt: libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate
+                    )
                 }
             }
         }
@@ -42,6 +72,21 @@ struct BookDetailView: View {
         } message: {
             Text(alertMessage ?? "")
         }
+        .task {
+                    guard auth.role == .reader else { return }
+            await libraryStore.load(token: auth.token)
+        }
+        .onChange(of: libraryStore.errorMessage) { _, message in
+            if let message { alertMessage = message }
+        }
+    }
+
+    private var isInLibrary: Bool {
+        (auth.role == .student && isAssigned) || libraryStore.library.contains { $0.id == book.id }
+    }
+
+    private func addToLibrary() {
+        Task { await libraryStore.borrow(book, token: auth.token) }
     }
 
     private func openBook() {
@@ -55,21 +100,38 @@ struct BookDetailView: View {
         Task {
             await fetchBook(forceRefresh: true)
             if readerURL != nil {
-                alertMessage = "The PDF is saved in the app cache and can be read again while it remains on this device."
+                removeTemporaryReaderFile()
+                alertMessage = "An encrypted copy is saved on this device and can be read again while it remains available."
             }
         }
     }
 
+    private func removeTemporaryReaderFile() {
+        if let readerURL {
+            libraryStore.removeReadingCopy(at: readerURL)
+            self.readerURL = nil
+        }
+    }
+
     private func fetchBook(forceRefresh: Bool) async {
-        guard let token = auth.token else {
+        guard let token = auth.token, let userID = auth.userID else {
             alertMessage = "Sign in to read this book."
             return
         }
         isBusy = true
         defer { isBusy = false }
         do {
-            readerURL = try await libraryStore.downloadContent(bookID: book.id, token: token, forceRefresh: forceRefresh)
+            readerURL = try await libraryStore.downloadContent(
+                bookID: book.id,
+                userID: userID,
+                token: token,
+                forceRefresh: forceRefresh,
+                assignedToClass: auth.role == .student && isAssigned
+            )
         } catch {
+            if error.localizedDescription.contains("expired") {
+                await libraryStore.load(token: token)
+            }
             alertMessage = error.localizedDescription
         }
     }

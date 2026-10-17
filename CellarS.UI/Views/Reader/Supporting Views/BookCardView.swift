@@ -11,6 +11,9 @@ struct BookCardView: View {
     let book: Book
     let index: Int
     @Binding var currentIndex: Int
+    let isReader: Bool
+    let isInLibrary: Bool
+    let onAddToLibrary: () -> Void
     
     var body: some View {
         GeometryReader { geometry in
@@ -33,25 +36,26 @@ struct BookCardView: View {
                     }
                 
                 Text(book.title)
-                    .font(.headline)
+                    .readerFont(.headline)
                     .multilineTextAlignment(.center)
                     .frame(width: 120)
                 
                 ScrollView {
                     Text(book.description ?? "None")
-                        .font(.subheadline)
+                        .readerFont(.subheadline)
                         .multilineTextAlignment(.center)
                         .frame(width: 280)
                 }
                 
-                Button("Add To Library") {
-                    // TODO
+                if isReader {
+                    Button(isInLibrary ? "In My Library" : "Add To Library", action: onAddToLibrary)
+                        .disabled(isInLibrary)
+                        .buttonStyle(.bordered)
+                        .foregroundStyle(.white)
+                        .background(.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .padding(.top)
                 }
-                .buttonStyle(.bordered)
-                .foregroundStyle(.white)
-                .background(.black)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-                .padding(.top)
             }
             .onChange(of: geometry.frame(in: .global).midX) { newValue, _ in
                 let screenMid = UIScreen.main.bounds.width / 2
