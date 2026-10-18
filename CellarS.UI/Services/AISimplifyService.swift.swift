@@ -24,7 +24,7 @@ final class AISimplifyService {
     func simplify(text: String) async throws -> String {
 
         guard let url = URL(
-            string: "https://delays-amazing-graduates-navigate.trycloudflare.com/api/ai/simplify"
+            string: "https://alfred-coat-alpha-apply.trycloudflare.com/api/ai/simplify"
         ) else {
             throw URLError(.badURL)
         }

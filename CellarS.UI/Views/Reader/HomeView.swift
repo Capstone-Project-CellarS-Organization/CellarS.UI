@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var libraryStore = LibraryStore()
     @State private var searchText: String = ""
@@ -25,11 +26,12 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0xB7F9F5)
-                    .edgesIgnoringSafeArea(.top)
+                (colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5))
+                    .ignoresSafeArea()
                 
                 VStack {
                     SearchBar(searchText: $searchText)
+                        .environment(\.colorScheme, colorScheme)
                         .padding()
                     
                     if libraryStore.isLoading && libraryStore.books.isEmpty {
@@ -68,6 +70,8 @@ struct HomeView: View {
                     }
                 }
             }
+            .foregroundStyle(colorScheme == .dark ? .white : .black)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .task { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
             .alert("Library", isPresented: Binding(
                 get: { libraryStore.errorMessage != nil },
@@ -112,7 +116,7 @@ struct HomeView: View {
                 Circle()
                     .frame(width: 10, height: 10)
                     .foregroundColor(
-                        dotIndex == currentIndex ? .black : .gray.opacity(0.5)
+                        dotIndex == currentIndex ? (colorScheme == .dark ? .white : .black) : .gray.opacity(0.5)
                     )
             }
         }
