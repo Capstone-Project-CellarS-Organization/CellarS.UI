@@ -19,6 +19,13 @@ struct Book: Identifiable, Codable, Hashable {
     let status: String
     let publisherName: String
     let publishedAt: String?
+    let rightsType: String?
+    let licenseName: String?
+    let rightsEvidenceUrl: String?
+    let rightsHolderName: String?
+    let loanBorrowedAt: String?
+    let loanDueAt: String?
+    let loanStatus: String?
     
     enum CodingKeys: String, CodingKey {
         case id = "bookId"
@@ -31,6 +38,79 @@ struct Book: Identifiable, Codable, Hashable {
         case status
         case publisherName
         case publishedAt
+        case rightsType
+        case licenseName
+        case rightsEvidenceUrl
+        case rightsHolderName
+        case loanBorrowedAt
+        case loanDueAt
+        case loanStatus
+    }
+
+    var loanDueDate: Date? {
+        guard let loanDueAt else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: loanDueAt) ?? ISO8601DateFormatter().date(from: loanDueAt)
+    }
+
+    init(
+        id: Int,
+        title: String,
+        author: String,
+        genre: String,
+        description: String?,
+        coverImageUrl: String?,
+        isbn: String?,
+        status: String,
+        publisherName: String,
+        publishedAt: String?,
+        rightsType: String? = nil,
+        licenseName: String? = nil,
+        rightsEvidenceUrl: String? = nil,
+        rightsHolderName: String? = nil,
+        loanBorrowedAt: String? = nil,
+        loanDueAt: String? = nil,
+        loanStatus: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.author = author
+        self.genre = genre
+        self.description = description
+        self.coverImageUrl = coverImageUrl
+        self.isbn = isbn
+        self.status = status
+        self.publisherName = publisherName
+        self.publishedAt = publishedAt
+        self.rightsType = rightsType
+        self.licenseName = licenseName
+        self.rightsEvidenceUrl = rightsEvidenceUrl
+        self.rightsHolderName = rightsHolderName
+        self.loanBorrowedAt = loanBorrowedAt
+        self.loanDueAt = loanDueAt
+        self.loanStatus = loanStatus
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        author = try container.decode(String.self, forKey: .author)
+        genre = try container.decode(String.self, forKey: .genre)
+        description = try container.decodeIfPresent(String.self, forKey: .description)
+        coverImageUrl = try container.decodeIfPresent(String.self, forKey: .coverImageUrl)
+        isbn = try container.decodeIfPresent(String.self, forKey: .isbn)
+        status = try container.decode(String.self, forKey: .status)
+        publisherName = try container.decode(String.self, forKey: .publisherName)
+        publishedAt = try container.decodeIfPresent(String.self, forKey: .publishedAt)
+        rightsType = try container.decodeIfPresent(String.self, forKey: .rightsType)
+        licenseName = try container.decodeIfPresent(String.self, forKey: .licenseName)
+        rightsEvidenceUrl = try container.decodeIfPresent(String.self, forKey: .rightsEvidenceUrl)
+        rightsHolderName = try container.decodeIfPresent(String.self, forKey: .rightsHolderName)
+        loanBorrowedAt = try container.decodeIfPresent(String.self, forKey: .loanBorrowedAt)
+        loanDueAt = try container.decodeIfPresent(String.self, forKey: .loanDueAt)
+        loanStatus = try container.decodeIfPresent(String.self, forKey: .loanStatus)
     }
 }
 

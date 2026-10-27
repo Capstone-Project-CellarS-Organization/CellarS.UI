@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var auth = AuthStore()
+    @Environment(\.scenePhase) private var scenePhase
     
 
     var body: some View {
@@ -36,9 +37,9 @@ struct ContentView: View {
             }
         }
         .environmentObject(auth)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await auth.refreshSession() } }
+        }
     }
 }
 
-#Preview {
-    ContentView()
-}

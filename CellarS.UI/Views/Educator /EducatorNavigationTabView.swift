@@ -24,7 +24,3 @@ struct EducatorNavigationTabView: View {
     }
 }
 
-#Preview {
-    EducatorNavigationTabView()
-        .environmentObject(AuthStore())
-}

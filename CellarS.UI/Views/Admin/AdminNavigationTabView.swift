@@ -26,6 +26,3 @@ struct AdminNavigationTabView: View {
     }
 }
 
-#Preview {
-    AdminNavigationTabView()
-}

@@ -39,6 +39,3 @@ struct AuthContainerView: View {
     }
 }
 
-#Preview {
-    AuthContainerView()
-}

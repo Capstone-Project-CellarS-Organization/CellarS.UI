@@ -23,6 +23,3 @@ struct PublisherNavigationTabView: View {
     }
 }
 
-#Preview {
-    PublisherNavigationTabView()
-}

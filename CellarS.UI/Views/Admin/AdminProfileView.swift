@@ -21,6 +21,3 @@ struct AdminProfileView: View {
     }
 }
 
-#Preview {
-    AdminProfileView()
-}

@@ -158,6 +158,3 @@ struct BookCardView: View {
 }
  */
 
-#Preview {
-    ExploreView()
-}

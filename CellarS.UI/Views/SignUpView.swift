@@ -25,6 +25,7 @@ struct SignUpView: View {
             Color(hex: 0xF3F1EE)
                 .ignoresSafeArea(edges: .all)
             
+            ScrollView {
             VStack(spacing: 16) {
                 
                 // Logo
@@ -63,6 +64,9 @@ struct SignUpView: View {
                         .background(.gray.opacity(0.2))
                         .cornerRadius(4)
                         .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.emailAddress)
+                        .keyboardType(.emailAddress)
                 }
                 .padding(.horizontal)
                 
@@ -97,7 +101,7 @@ struct SignUpView: View {
                     Text("Identity:")
                         .font(.subheadline.bold())
                     Picker("", selection: $role) {
-                        ForEach(UserRole.allCases.filter { $0 != .admin }) { role in
+                        ForEach([UserRole.reader, .student]) { role in
                             Text(role.rawValue).tag(role)
                         }
                     }
@@ -118,6 +122,11 @@ struct SignUpView: View {
                 if let error {
                     InlineError(error)
                 }
+
+                if auth.verificationEmail != nil {
+                    VerificationNotice()
+                    Button("Return to sign in") { showSignUp = false }
+                }
                 
                 // Sign up button
                 Button {
@@ -128,15 +137,15 @@ struct SignUpView: View {
                         }
                         
                         do {
-                            try await auth.register(name: name, email: email, password: password, role: role)
+                            try await auth.register(name: name, email: email, password: password, role: role, agreed: agreed)
                             error = nil
-                            showSignUp = false
+                            password = ""
                         } catch {
                             self.error = error.localizedDescription
                         }
                     }
                 } label: {
-                     Text("Sign up")
+                     Text(auth.isBusy ? "Please wait…" : "Sign up")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(.blue)
@@ -145,17 +154,16 @@ struct SignUpView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 10)
+                .disabled(auth.isBusy)
                 
                 Spacer()
                 Spacer()
             }
             .padding(.horizontal)
+            .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
         }
     }
-}
-
-#Preview {
-    @Previewable @State var showSignUp: Bool = true
-    SignUpView(showSignUp: $showSignUp)
 }
 

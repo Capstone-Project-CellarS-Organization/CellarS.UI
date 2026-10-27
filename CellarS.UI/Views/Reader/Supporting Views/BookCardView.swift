@@ -7,10 +7,14 @@
 
 import SwiftUI
 
-struct BookCardView: View {
+struct BookCardView<Details: View>: View {
     let book: Book
     let index: Int
     @Binding var currentIndex: Int
+    let canBorrow: Bool
+    let isInLibrary: Bool
+    let onBorrow: () -> Void
+    let details: () -> Details
     
     var body: some View {
         GeometryReader { geometry in
@@ -44,14 +48,21 @@ struct BookCardView: View {
                         .frame(width: 280)
                 }
                 
-                Button("Add To Library") {
-                    // TODO
+                details()
+                    .buttonStyle(.bordered)
+                    .padding(.top, 4)
+
+                if canBorrow {
+                    if isInLibrary {
+                        Label("In My Library", systemImage: "checkmark.circle.fill")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.green)
+                    } else {
+                        Button("Borrow") { onBorrow() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+                    }
                 }
-                .buttonStyle(.bordered)
-                .foregroundStyle(.white)
-                .background(.black)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-                .padding(.top)
             }
             .onChange(of: geometry.frame(in: .global).midX) { newValue, _ in
                 let screenMid = UIScreen.main.bounds.width / 2

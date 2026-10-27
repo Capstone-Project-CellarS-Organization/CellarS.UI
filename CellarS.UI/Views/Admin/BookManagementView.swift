@@ -23,6 +23,3 @@ struct BookManagementView: View {
     }
 }
 
-#Preview {
-    BookManagementView()
-}

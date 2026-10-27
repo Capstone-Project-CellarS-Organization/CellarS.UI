@@ -21,6 +21,3 @@ struct PublisherProfileView: View {
     }
 }
 
-#Preview {
-    PublisherProfileView()
-}

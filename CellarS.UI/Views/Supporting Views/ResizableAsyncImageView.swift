@@ -36,6 +36,3 @@ struct ResizableAsyncImageView: View {
     }
 }
 
-#Preview {
-    ResizableAsyncImageView(imageUrl: URL(string: "https://example.com/image.jpg")!)
-}

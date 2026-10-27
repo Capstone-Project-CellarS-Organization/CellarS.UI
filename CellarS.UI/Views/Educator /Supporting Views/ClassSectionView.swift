@@ -28,6 +28,3 @@ struct ClassSectionView: View {
     }
 }
 
-#Preview {
-    ClassSectionView(classItem: .init(name: "Python", code: "PROG10004", students: 20, assignedBooks: sampleBooks))
-}

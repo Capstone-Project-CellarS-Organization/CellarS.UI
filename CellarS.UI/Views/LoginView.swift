@@ -23,6 +23,7 @@ struct LoginView: View {
             Color(hex: 0xF3F1EE)
                 .ignoresSafeArea(edges: .all)
             
+            ScrollView {
             VStack(spacing: 18) {
                 
                 // Logo
@@ -50,6 +51,8 @@ struct LoginView: View {
                         .background(.gray.opacity(0.2))
                         .cornerRadius(4)
                         .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                 }
                 .padding(.horizontal)
@@ -98,19 +101,24 @@ struct LoginView: View {
                 if let error {
                     InlineError(error)
                 }
+
+                if auth.verificationEmail != nil {
+                    VerificationNotice()
+                }
                 
                 // Log in button
                 Button {
                     Task {
                         do {
                             try await auth.login(email: email, password: password)
+                            password = ""
                             error = nil
                         } catch {
                             self.error = error.localizedDescription
                         }
                     }
                 } label: {
-                    Text("Log In")
+                    Text(auth.isBusy ? "Please wait…" : "Log In")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(.blue)
@@ -119,16 +127,16 @@ struct LoginView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 10)
+                .disabled(auth.isBusy)
                 
                 Spacer()
                 Spacer()
             }
             .padding(.horizontal)
+            .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
         }
     }
 }
 
-#Preview {
-    @Previewable @State var showSignUp: Bool = false
-    LoginView(showSignUp: $showSignUp)
-}

@@ -26,6 +26,3 @@ struct ReaderNavigationTabView: View {
     }
 }
 
-#Preview {
-    ReaderNavigationTabView()
-}

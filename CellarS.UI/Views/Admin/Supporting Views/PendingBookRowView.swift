@@ -73,6 +73,3 @@ struct PendingBookRowView: View {
     }
 }
 
-#Preview {
-    PendingBookRowView(book: .init(bookId: 1, title: "The Insomnia Breakthrough", author: "Catherine Coleman", publisherName: "Independently published", status: "Approved"), onApprove: {}, onReject: {})
-}

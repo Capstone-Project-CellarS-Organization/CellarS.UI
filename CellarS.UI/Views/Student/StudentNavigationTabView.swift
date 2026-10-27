@@ -24,7 +24,3 @@ struct StudentNavigationTabView: View {
         }
     }
 }
-#Preview {
-    StudentNavigationTabView()
-}
-

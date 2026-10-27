@@ -35,7 +35,3 @@ struct BookListItem: View {
     }
 }
 
-#Preview {
-    BookListItem(book: sampleBooks.first!)
-        .padding()
-}
