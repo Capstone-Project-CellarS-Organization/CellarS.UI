@@ -5,6 +5,8 @@ struct BrowseBooksView: View {
     @StateObject private var libraryStore = LibraryStore()
     @State private var query = ""
     @State private var scope: Scope = .all
+    @StateObject private var shelfOrder = LibraryShelfOrder()
+    @State private var pendingReturn: Book?
 
     enum Scope: String, CaseIterable, Identifiable {
         case all = "All Books"
@@ -48,6 +50,10 @@ struct BrowseBooksView: View {
                     TextField("Search books, authors, genres", text: $query)
                         .textFieldStyle(.roundedBorder)
                         .padding(.horizontal)
+                    
+                    if scope == .library {
+                        shelfControls
+                    }
 
                     if libraryStore.isLoading && data.isEmpty {
                         ProgressView("Loading books…")
@@ -58,6 +64,19 @@ struct BrowseBooksView: View {
                             systemImage: "books.vertical",
                             description: Text(scope == .library ? "Borrow a book from All Books to get started." : "Try another title, author, or genre.")
                         )
+                    } else if scope == .library {
+                        LibraryBookshelfView(
+                            books: filtered,
+                            order: shelfOrder,
+                            canReorder: query
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                                .isEmpty && !libraryStore.isLoading,
+                            onReturn: { pendingReturn = $0 }
+                        )
+                        .id(auth.userID)
+                        .refreshable {
+                            await refresh()
+                        }
                     } else {
                         List(filtered) { book in
                             NavigationLink {
@@ -89,7 +108,51 @@ struct BrowseBooksView: View {
                 }
                 .navigationTitle("Browse")
             }
-            .task { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
+            .task(id: auth.token) {
+                shelfOrder.configure(
+                    userID: auth.userID,
+                    api: APIConfiguration.baseURL
+                )
+
+                await refresh()
+            }
+            .onChange(of: libraryStore.library.map(\.id)) { _, _ in
+                shelfOrder.synchronize(libraryStore.library)
+            }
+            .confirmationDialog(
+                "Return this book?",
+                isPresented: Binding(
+                    get: { pendingReturn != nil },
+                    set: {
+                        if !$0 {
+                            pendingReturn = nil
+                        }
+                    }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Return book", role: .destructive) {
+                    guard let book = pendingReturn else { return }
+
+                    pendingReturn = nil
+
+                    Task {
+                        await libraryStore.returnBook(
+                            book,
+                            userID: auth.userID,
+                            token: auth.token
+                        )
+                    }
+                }
+
+                Button("Cancel", role: .cancel) {
+                    pendingReturn = nil
+                }
+            } message: {
+                Text(
+                    "Return “\(pendingReturn?.title ?? "this book")” and remove its downloaded copy from this device?"
+                )
+            }
             .alert("Library", isPresented: Binding(
                 get: { libraryStore.errorMessage != nil },
                 set: { if !$0 { libraryStore.errorMessage = nil } }
@@ -99,6 +162,72 @@ struct BrowseBooksView: View {
                 Text(libraryStore.errorMessage ?? "")
             }
         }
+    }
+    
+    private var shelfControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(
+                    "\(filtered.count) \(filtered.count == 1 ? "book" : "books")"
+                )
+                .readerFont(.subheadline)
+                .foregroundStyle(.secondary)
+
+                Spacer()
+
+                if shelfOrder.sort == .custom && shelfOrder.canUndo {
+                    Button("Undo move") {
+                        shelfOrder.undo()
+                    }
+                }
+
+                Menu {
+                    Picker(
+                        "Sort library",
+                        selection: Binding(
+                            get: { shelfOrder.sort },
+                            set: { shelfOrder.setSort($0) }
+                        )
+                    ) {
+                        ForEach(LibrarySort.allCases) { sort in
+                            Text(sort.rawValue)
+                                .tag(sort)
+                        }
+                    }
+                } label: {
+                    Label(
+                        shelfOrder.sort.rawValue,
+                        systemImage: "arrow.up.arrow.down"
+                    )
+                    .padding(.vertical, 10)
+                }
+                .accessibilityLabel(
+                    "Sort library: \(shelfOrder.sort.rawValue)"
+                )
+            }
+
+            if shelfOrder.sort == .custom {
+                Text(
+                    query
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .isEmpty
+                        ? "Hold a book, then drag it onto another cover to change its position."
+                        : "Clear search to rearrange your full library."
+                )
+                .readerFont(.footnote)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    private func refresh() async {
+        await libraryStore.load(
+            token: auth.token,
+            includePersonalLibrary: auth.role == .reader
+        )
+
+        shelfOrder.synchronize(libraryStore.library)
     }
 }
 

@@ -17,7 +17,7 @@ struct ReaderNavigationTabView: View {
                 ExploreView()
             }
             Tab("Browse", systemImage: "book.closed") {
-                BrowseBooksView()
+                LibraryShelfDemoView()
             }
             Tab("Profile", systemImage: "person") {
                 ProfileView()
