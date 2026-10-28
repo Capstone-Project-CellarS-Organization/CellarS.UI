@@ -25,12 +25,22 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var auth: AuthStore
 
-    @State private var selection = 0
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("cellars.appearance") private var selection = 0
+    @AppStorage("cellars.interfaceTextSize") private var interfaceTextSize = 1.0
+    @State private var showLogoutConfirmation = false
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var pageBackground: Color { isDark ? .black : Color(hex: 0xB7F9F5) }
+    private var cardBackground: Color { isDark ? Color(red: 0.15, green: 0.15, blue: 0.15) : .white }
+    private var primaryText: Color { isDark ? .white : .black }
 
     var body: some View {
         ZStack {
-            Color(hex: 0xB7F9F5)
-                .edgesIgnoringSafeArea(.top)
+            pageBackground
+                .ignoresSafeArea()
 
             VStack {
                 ScrollView {
@@ -84,10 +94,8 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            .white,
-                            in: RoundedRectangle(cornerRadius: 12)
-                        )
+                        .foregroundStyle(primaryText)
+                        .background(cardBackground, in: RoundedRectangle(cornerRadius: 12))
 
                         if auth.isSavingFontPreference {
                             ProgressView("Saving font preference…")
@@ -108,7 +116,7 @@ struct SettingsView: View {
                             .font(.title2)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Slider(value: .constant(25), in: 1...100) {
+                        Slider(value: $interfaceTextSize, in: 0.8...1.4, step: 0.05) {
 
                         } minimumValueLabel: {
                             Text("T")
@@ -131,33 +139,17 @@ struct SettingsView: View {
 
                             }) {
                                 HStack(spacing: 8) {
-                                    Image(systemName: "wallet.bifold")
-                                        .font(.headline)
-                                    Text("My Payment")
-                                        .font(.headline)
-                                }
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.white)
-
-                            Button(action: {
-
-                            }) {
-                                HStack(spacing: 8) {
                                     Image(systemName: "square.and.arrow.down")
                                         .font(.headline)
                                     Text("My Download")
                                         .font(.headline)
                                 }
-                                .foregroundStyle(.black)
+                                .foregroundStyle(primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding()
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.white)
+                            .tint(cardBackground)
 
                             Button(action: {
 
@@ -168,12 +160,12 @@ struct SettingsView: View {
                                     Text("Reader's Guide")
                                         .font(.headline)
                                 }
-                                .foregroundStyle(.black)
+                                .foregroundStyle(primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding()
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.white)
+                            .tint(cardBackground)
 
                             Button(action: {
 
@@ -184,12 +176,12 @@ struct SettingsView: View {
                                     Text("Frequently Asked Questions")
                                         .font(.headline)
                                 }
-                                .foregroundStyle(.black)
+                                .foregroundStyle(primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding()
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.white)
+                            .tint(cardBackground)
 
                             Button(action: {
 
@@ -200,17 +192,15 @@ struct SettingsView: View {
                                     Text("Cloud Sync")
                                         .font(.headline)
                                 }
-                                .foregroundStyle(.black)
+                                .foregroundStyle(primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding()
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.white)
+                            .tint(cardBackground)
 
                             Button(action: {
-                                Task {
-                                    await auth.logout()
-                                }
+                                showLogoutConfirmation = true
                             }) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "rectangle.portrait.and.arrow.right")
@@ -218,18 +208,44 @@ struct SettingsView: View {
                                     Text("Log Out")
                                         .font(.headline)
                                 }
-                                .foregroundStyle(.black)
+                                .foregroundStyle(primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding()
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.white)
+                            .tint(cardBackground)
                         }
                     }
                     .padding()
                 }
             }
             .padding(25)
+        }
+        .foregroundStyle(primaryText)
+        // Apply the saved display preferences to this presented Settings screen too.
+        .preferredColorScheme(CellarSDisplayPreferences.colorScheme(for: selection))
+        .dynamicTypeSize(CellarSDisplayPreferences.dynamicTypeSize(for: interfaceTextSize))
+        .tint(isDark ? Color(hex: 0xB7F9F5) : Color(hex: 0x164B60))
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel("Back to Profile")
+            }
+        }
+        .confirmationDialog("Log out of CellarS?", isPresented: $showLogoutConfirmation, titleVisibility: .visible) {
+            Button("Log Out", role: .destructive) { Task { await auth.logout() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You will need to sign in again.")
         }
     }
 }

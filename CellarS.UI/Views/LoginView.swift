@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct LoginView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var auth: AuthStore
 
     @Binding var showSignUp: Bool
@@ -19,7 +20,7 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            Color(hex: 0xF3F1EE)
+            (colorScheme == .dark ? Color.black : Color(hex: 0xF3F1EE))
                 .ignoresSafeArea(edges: .all)
 
             VStack(spacing: 18) {
@@ -43,8 +44,9 @@ struct LoginView: View {
                         .font(.subheadline.bold())
 
                     TextField("", text: $email)
+                        .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
                         .padding(10)
-                        .background(.gray.opacity(0.2))
+                        .background(colorScheme == .dark ? Color(white: 0.16) : Color.gray.opacity(0.2))
                         .cornerRadius(4)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.emailAddress)
@@ -63,8 +65,9 @@ struct LoginView: View {
                                 SecureField("", text: $password)
                             }
                         }
+                        .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
                         .padding(10)
-                        .background(.gray.opacity(0.2))
+                        .background(colorScheme == .dark ? Color(white: 0.16) : Color.gray.opacity(0.2))
                         .cornerRadius(4)
 
                         Button {
@@ -126,6 +129,7 @@ struct LoginView: View {
                 Spacer()
             }
             .padding(.horizontal)
+            .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
         }
     }
 }

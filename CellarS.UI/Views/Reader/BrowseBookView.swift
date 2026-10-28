@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct BrowseBooksView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var libraryStore = LibraryStore()
     @State private var query = ""
@@ -34,7 +35,7 @@ struct BrowseBooksView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0xB7F9F5).ignoresSafeArea()
+                (colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)).ignoresSafeArea()
 
                 VStack(spacing: 10) {
                     if auth.role == .reader {
@@ -44,11 +45,16 @@ struct BrowseBooksView: View {
                             }
                         }
                         .pickerStyle(.segmented)
+                        .colorScheme(colorScheme)
                         .padding(.horizontal)
                     }
 
                     TextField("Search books, authors, genres", text: $query)
-                        .textFieldStyle(.roundedBorder)
+                        .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .background(colorScheme == .dark ? Color(white: 0.14) : Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.horizontal)
                     
                     if scope == .library {
@@ -84,6 +90,7 @@ struct BrowseBooksView: View {
                             } label: {
                                 BookListItem(book: book)
                             }
+                            .listRowBackground(colorScheme == .dark ? Color(white: 0.10) : Color.white)
                             .swipeActions(edge: .trailing) {
                                 if auth.role == .reader && scope == .all {
                                     Button {
@@ -107,6 +114,7 @@ struct BrowseBooksView: View {
                     }
                 }
                 .navigationTitle("Browse")
+                .foregroundStyle(colorScheme == .dark ? .white : .black)
             }
             .task(id: auth.token) {
                 shelfOrder.configure(
