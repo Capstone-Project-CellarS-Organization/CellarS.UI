@@ -59,43 +59,51 @@ struct SettingsView: View {
                         .pickerStyle(.segmented)
                     }
                     .padding()
-
+                    
+                    // Font options
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Reading font")
+                        Text("Interface font")
                             .readerFont(.title2)
 
-                        Toggle(
-                            "Use OpenDyslexic font",
-                            isOn: Binding(
-                                get: { auth.useDyslexicFont },
-                                set: { enabled in
+                        Picker(
+                            "Font",
+                            selection: Binding(
+                                get: { auth.fontPreference },
+                                set: { choice in
                                     Task {
-                                        await auth.setDyslexicFont(enabled)
+                                        await auth.setFontPreference(choice)
                                     }
                                 }
                             )
-                        )
+                        ) {
+                            ForEach(ReaderFontChoice.allCases) { choice in
+                                Text(choice.title)
+                                    .tag(choice)
+                            }
+                        }
+                        .pickerStyle(.menu)
                         .disabled(auth.isSavingFontPreference)
                         .accessibilityHint(
-                            "Changes the reader text font and saves your choice to your account."
+                            "Saves your selected font to your reader account."
                         )
 
-                        Text(
-                            "Your choice is saved to your reader account and restored when you sign in."
-                        )
-                        .readerFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text("Your choice is restored when you sign in.")
+                            .readerFont(.footnote)
+                            .foregroundStyle(.secondary)
 
-                        Text(
-                            "The quick brown fox jumps over the lazy dog. 0123456789"
-                        )
-                        .readerFont(.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .foregroundStyle(primaryText)
-                        .background(cardBackground, in: RoundedRectangle(cornerRadius: 12))
+                        Text("The quick brown fox jumps over the lazy dog. 0123456789")
+                            .readerFont(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                Color(uiColor: .secondarySystemGroupedBackground),
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
+
+                        Text("Fonts inside PDF pages remain unchanged.")
+                            .readerFont(.footnote)
+                            .foregroundStyle(.secondary)
 
                         if auth.isSavingFontPreference {
                             ProgressView("Saving font preference…")

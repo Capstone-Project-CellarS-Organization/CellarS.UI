@@ -19,8 +19,8 @@ struct ContentView: View {
                     ReaderNavigationTabView()
                         .readerFont()
                         .environment(
-                            \.useDyslexicFont,
-                            auth.useDyslexicFont
+                            \.readerFontChoice,
+                            auth.fontPreference
                         )
                 case .student:
                     StudentNavigationTabView()

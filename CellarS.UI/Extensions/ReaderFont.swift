@@ -1,22 +1,43 @@
 import SwiftUI
 
-private struct UseDyslexicFontKey: EnvironmentKey {
-    static let defaultValue = false
+private struct ReaderFontChoiceKey: EnvironmentKey {
+    static let defaultValue: ReaderFontChoice = .system
 }
 
 extension EnvironmentValues {
-    var useDyslexicFont: Bool {
-        get { self[UseDyslexicFontKey.self] }
-        set { self[UseDyslexicFontKey.self] = newValue }
+    var readerFontChoice: ReaderFontChoice {
+        get { self[ReaderFontChoiceKey.self] }
+        set { self[ReaderFontChoiceKey.self] = newValue }
     }
 }
 
-private struct ReaderFont: ViewModifier {
-    @Environment(\.useDyslexicFont) private var enabled
+extension ReaderFontChoice {
+    func font(for style: Font.TextStyle) -> Font {
+        switch self {
+        case .system:
+            return .system(style)
 
-    let style: Font.TextStyle
+        case .serif:
+            return .system(style, design: .serif)
 
-    private var pointSize: CGFloat {
+        case .rounded:
+            return .system(style, design: .rounded)
+
+        case .monospaced:
+            return .system(style, design: .monospaced)
+
+        case .openDyslexic:
+            return .custom(
+                "OpenDyslexic-Regular",
+                size: Self.pointSize(for: style),
+                relativeTo: style
+            )
+        }
+    }
+
+    private static func pointSize(
+        for style: Font.TextStyle
+    ) -> CGFloat {
         switch style {
         case .largeTitle: return 34
         case .title: return 28
@@ -31,22 +52,22 @@ private struct ReaderFont: ViewModifier {
         @unknown default: return 17
         }
     }
+}
+
+private struct ReaderFont: ViewModifier {
+    @Environment(\.readerFontChoice) private var choice
+
+    let style: Font.TextStyle
 
     func body(content: Content) -> some View {
-        content.font(
-            enabled
-                ? .custom(
-                    "OpenDyslexic-Regular",
-                    size: pointSize,
-                    relativeTo: style
-                )
-                : .system(style)
-        )
+        content.font(choice.font(for: style))
     }
 }
 
 extension View {
-    func readerFont(_ style: Font.TextStyle = .body) -> some View {
+    func readerFont(
+        _ style: Font.TextStyle = .body
+    ) -> some View {
         modifier(ReaderFont(style: style))
     }
 }
