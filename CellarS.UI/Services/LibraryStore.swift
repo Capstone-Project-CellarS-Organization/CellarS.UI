@@ -37,7 +37,17 @@ final class LibraryStore: ObservableObject {
                 library = []
             }
             errorMessage = nil
+        } catch is CancellationError {
+            // The view's task ended. No alert is needed.
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            // URLSession cancelled the request. No alert is needed.
+            return
         } catch {
+            // A cancelled task should not publish a late error.
+            guard !Task.isCancelled else { return }
+
+            // Continue showing genuine network and server errors.
             errorMessage = error.localizedDescription
         }
     }
