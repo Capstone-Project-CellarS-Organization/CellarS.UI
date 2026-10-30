@@ -407,44 +407,12 @@ private struct ExploreBookRow: View {
 private struct ExploreBookCover: View {
     let book: Book
 
-    private var cover: String? {
-        guard let value = book.coverImageUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !value.isEmpty else { return nil }
-        return value
-    }
-
     var body: some View {
-        Group {
-            if let cover, let url = URL(string: cover),
-               let scheme = url.scheme?.lowercased(),
-               scheme == "https" || scheme == "http" {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    placeholder
-                }
-            } else if let cover, UIImage(named: cover) != nil {
-                Image(cover)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                placeholder
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .background(Color(uiColor: .tertiarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 9))
-        .accessibilityLabel("Cover of \(book.title)")
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            Color(red: 0.83, green: 0.93, blue: 0.91)
-            Image(systemName: "book.closed.fill")
-                .font(.system(size: 28))
-                .foregroundStyle(Color(red: 0.13, green: 0.50, blue: 0.47))
-        }
+        BookCoverView(
+            source: book.coverImageUrl,
+            contentMode: .fill,
+            cornerRadius: 9
+        )
     }
 }
 

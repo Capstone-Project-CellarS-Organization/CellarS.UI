@@ -32,14 +32,14 @@ struct ProfileView: View {
 
                         HorizontalBooksSectionView(
                             title: "My Book",
-                            images: myBook.map(\.coverImageUrl!)
+                            images: myBook.map(\.coverImageUrl)
                         )
                         .padding(.top, 10)
                         .padding(.leading, 20)
 
                         HorizontalBooksSectionView(
                             title: "My Collection",
-                            images: myCollection.map(\.coverImageUrl!)
+                            images: myCollection.map(\.coverImageUrl)
                         )
                         .padding(.top, 10)
                         .padding(.leading, 20)

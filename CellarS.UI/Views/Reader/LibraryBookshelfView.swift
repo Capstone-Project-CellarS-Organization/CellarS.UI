@@ -238,52 +238,9 @@ private struct ShelfCover: View {
     let book: Book
 
     var body: some View {
-        GeometryReader { geometry in
-            Group {
-                if let value = book.coverImageUrl,
-                   let url = URL(string: value),
-                   ["https", "http"].contains(
-                    url.scheme?.lowercased() ?? ""
-                   ) {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image
-                                .resizable()
-                                .scaledToFit()
-                        } else {
-                            placeholder
-                        }
-                    }
-                } else if let value = book.coverImageUrl,
-                          let image = UIImage(named: value) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    placeholder
-                }
-            }
-            .frame(
-                width: geometry.size.width,
-                height: geometry.size.height
-            )
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground)
-            )
-            .clipShape(
-                RoundedRectangle(cornerRadius: 5)
-            )
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            Color.accentColor.opacity(0.10)
-
-            Image(systemName: "book.closed")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-        }
+        BookCoverView(
+            source: book.coverImageUrl,
+            cornerRadius: 5
+        )
     }
 }

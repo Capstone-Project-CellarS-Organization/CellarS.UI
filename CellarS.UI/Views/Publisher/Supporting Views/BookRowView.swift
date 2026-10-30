@@ -13,7 +13,11 @@ struct BookRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             
-            ResizableAsyncImageView(imageUrl: URL(string: book.coverImageUrl ?? "https://example.com/image.jpg")!)
+            BookCoverView(
+                source: book.coverImageUrl,
+                cornerRadius: 6
+            )
+            .frame(width: 80, height: 120)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(book.title)

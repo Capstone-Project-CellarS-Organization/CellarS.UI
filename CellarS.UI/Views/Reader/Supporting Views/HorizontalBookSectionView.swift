@@ -9,7 +9,7 @@ import SwiftUI
 
 struct HorizontalBooksSectionView: View {
     let title: String
-    let images: [String]
+    let images: [String?]
     
     var body: some View {
         VStack(alignment: .leading) {
@@ -19,12 +19,9 @@ struct HorizontalBooksSectionView: View {
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(images.indices, id: \.self) { index in
-                        Image(images[index])
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(Rectangle())
-                            .shadow(radius: 5, x: 5, y: 5)
+                        BookCoverView(source: images[index])
                             .frame(width: 100, height: 150)
+                            .shadow(radius: 5, x: 5, y: 5)
                     }
                 }
             }

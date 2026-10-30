@@ -18,22 +18,25 @@ struct BookCardView: View {
     var body: some View {
         GeometryReader { geometry in
             VStack {
-                Image(book.coverImageUrl ?? "https://islandpress.org/files/default_book_cover_2015.jpg")
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                    .shadow(radius: 5, x: 5, y: 5)
-                    .frame(width: UIScreen.main.bounds.width - 100, height: 320)
-                    .scrollTransition { content, phase in
-                        content
-                            .opacity(phase.isIdentity ? 1 : 0.5)
-                            .scaleEffect(y: phase.isIdentity ? 1 : 0.7)
+                BookCoverView(
+                    source: book.coverImageUrl,
+                    cornerRadius: 20
+                )
+                .frame(
+                    width: UIScreen.main.bounds.width - 100,
+                    height: 320
+                )
+                .shadow(radius: 5, x: 5, y: 5)
+                .scrollTransition { content, phase in
+                    content
+                        .opacity(phase.isIdentity ? 1 : 0.5)
+                        .scaleEffect(y: phase.isIdentity ? 1 : 0.7)
+                }
+                .onAppear {
+                    withAnimation {
+                        currentIndex = index
                     }
-                    .onAppear {
-                        withAnimation {
-                            currentIndex = index
-                        }
-                    }
+                }
                 
                 Text(book.title)
                     .readerFont(.headline)
