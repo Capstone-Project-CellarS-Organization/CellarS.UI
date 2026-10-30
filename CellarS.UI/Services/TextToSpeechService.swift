@@ -16,6 +16,7 @@ final class TextToSpeechService: NSObject, ObservableObject {
     @Published var isLoading = false
 
     private var audioPlayer: AVAudioPlayer?
+    private var playbackRequestID = UUID()
 
     func speak(
         _ text: String,
@@ -29,7 +30,10 @@ final class TextToSpeechService: NSObject, ObservableObject {
             print("TTS: No text to speak")
             return
         }
-
+        
+        stop()
+        let requestID = playbackRequestID
+        
         guard let url = URL(
             string: "https://proxy-skirts-leture-receiver.trycloudflare.com/api/tts/synthesize"
         ) else {
@@ -40,7 +44,9 @@ final class TextToSpeechService: NSObject, ObservableObject {
         isLoading = true
 
         defer {
-            isLoading = false
+            if playbackRequestID == requestID {
+                isLoading = false
+            }
         }
 
         do {
@@ -82,6 +88,11 @@ final class TextToSpeechService: NSObject, ObservableObject {
 
                 return
             }
+            
+            guard playbackRequestID == requestID,
+                  !Task.isCancelled else {
+                return
+            }
 
             try playAudio(data: data)
 
@@ -91,11 +102,12 @@ final class TextToSpeechService: NSObject, ObservableObject {
     }
 
     func stop() {
+        playbackRequestID = UUID()
+        isLoading = false
+
         audioPlayer?.stop()
         audioPlayer = nil
         isPlaying = false
-
-        print("TTS stopped")
     }
 
     private func playAudio(data: Data) throws {

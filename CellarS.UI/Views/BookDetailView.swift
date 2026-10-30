@@ -52,14 +52,21 @@ struct BookDetailView: View {
             }
             .navigationTitle(book.title)
         }
-        .sheet(isPresented: $showingReader, onDismiss: removeTemporaryReaderFile) {
+        .sheet(
+            isPresented: $showingReader,
+            onDismiss: removeTemporaryReaderFile
+        ) {
             NavigationStack {
-                if let readerURL {
+                if let readerURL, let userID = auth.userID {
                     BookReaderView(
                         fileURL: readerURL,
                         title: book.title,
+                        bookID: book.id,
+                        userID: userID,
                         watermark: auth.email ?? "",
-                        expiresAt: libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate
+                        expiresAt: libraryStore.library
+                            .first(where: { $0.id == book.id })?
+                            .loanDueDate
                     )
                 }
             }

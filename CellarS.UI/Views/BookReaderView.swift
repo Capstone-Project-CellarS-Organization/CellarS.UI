@@ -1,35 +1,68 @@
-import PDFKit
+import CryptoKit
 import SwiftUI
 
 struct BookReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+
     let fileURL: URL
     let title: String
+    let bookID: Int
+    let userID: String
     let watermark: String
     let expiresAt: Date?
 
+    private var storageID: String {
+        let identity =
+            "\(APIConfiguration.baseURL.absoluteString)|user:\(userID)|book:\(bookID)"
+
+        return SHA256.hash(data: Data(identity.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
     var body: some View {
-        ZStack {
-            PDFDocumentView(fileURL: fileURL)
+        InteractivePDFReaderView(
+            fileURL: fileURL,
+            title: title,
+            storageID: storageID
+        )
+        .id(storageID)
+        .overlay {
             WatermarkOverlay(text: watermark)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Done") {
+                    dismiss()
+                }
+            }
+        }
         .task(id: expiresAt) {
             guard let expiresAt else { return }
-            let secondsRemaining = expiresAt.timeIntervalSinceNow
-            if secondsRemaining > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(secondsRemaining * 1_000_000_000))
+
+            let remaining = expiresAt.timeIntervalSinceNow
+
+            if remaining > 0 {
+                do {
+                    try await Task.sleep(for: .seconds(remaining))
+                } catch {
+                    return
+                }
             }
+
+            guard !Task.isCancelled else { return }
+
             if Date() >= expiresAt {
                 dismiss()
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, let expiresAt, Date() >= expiresAt {
+            if phase == .active,
+               let expiresAt,
+               Date() >= expiresAt {
                 dismiss()
             }
         }
@@ -52,27 +85,11 @@ private struct WatermarkOverlay: View {
                     }
                 }
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .frame(
+                width: geometry.size.width,
+                height: geometry.size.height
+            )
             .rotationEffect(.degrees(-28))
-        }
-    }
-}
-
-private struct PDFDocumentView: UIViewRepresentable {
-    let fileURL: URL
-
-    func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.autoScales = true
-        view.displayMode = .singlePageContinuous
-        view.displayDirection = .vertical
-        view.document = PDFDocument(url: fileURL)
-        return view
-    }
-
-    func updateUIView(_ view: PDFView, context: Context) {
-        if view.document?.documentURL != fileURL {
-            view.document = PDFDocument(url: fileURL)
         }
     }
 }

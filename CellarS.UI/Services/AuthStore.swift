@@ -50,6 +50,19 @@ enum APIConfiguration {
     static let baseURL = URL(
         string: ProcessInfo.processInfo.environment["CELLARS_API_BASE_URL"] ?? defaultBaseURL
     )!
+    
+    static let aiBaseURL: URL = {
+        guard let value = ProcessInfo.processInfo.environment[
+            "CELLARS_AI_BASE_URL"
+        ],
+        let url = URL(string: value),
+        url.scheme == "https",
+        url.host != nil else {
+            return baseURL
+        }
+
+        return url
+    }()
 }
 
 private struct MeResponse: Decodable {

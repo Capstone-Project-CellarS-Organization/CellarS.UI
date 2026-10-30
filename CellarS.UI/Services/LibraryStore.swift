@@ -220,12 +220,31 @@ final class LibraryStore: ObservableObject {
     }
 
     func removeReadingCopy(at url: URL) {
-        let readingDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CellarSBooks/Reading", isDirectory: true)
-        guard url.standardizedFileURL.path.hasPrefix(readingDirectory.standardizedFileURL.path + "/") else {
+        let root = FileManager.default.urls(
+            for: .cachesDirectory,
+            in: .userDomainMask
+        )[0]
+            .appendingPathComponent("CellarSBooks", isDirectory: true)
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+
+        let file = url
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+
+        let readingDirectory = file.deletingLastPathComponent()
+        let userDirectory = readingDirectory.deletingLastPathComponent()
+
+        guard file.isFileURL,
+              file.pathExtension.lowercased() == "pdf",
+              readingDirectory.lastPathComponent == "Reading",
+              let userID = Int(userDirectory.lastPathComponent),
+              userID > 0,
+              userDirectory.deletingLastPathComponent().path == root.path else {
             return
         }
-        try? FileManager.default.removeItem(at: url)
+
+        try? FileManager.default.removeItem(at: file)
     }
 
     private func cacheEncryptionKey(userID: String) throws -> SymmetricKey {

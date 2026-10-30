@@ -55,9 +55,10 @@ private enum HighlightColor: String, CaseIterable, Identifiable {
 }
 
 // MARK: - Reader
-struct SamplePDFTestView: View {
+struct InteractivePDFReaderView: View {
     let fileURL: URL
     let title: String
+    let storageID: String
     @StateObject private var ttsService = TextToSpeechService()
     @State private var isSimplifying = false
     @State private var originalText = ""
@@ -142,7 +143,7 @@ struct SamplePDFTestView: View {
 
     // MARK: - Save Reading Progress
     private var readingProgressKey: String {
-        "reading_progress_\(fileURL.lastPathComponent)"
+        "cellars.reader.\(storageID).progress"
     }
 
     private func configureProgressTracking() {
@@ -489,7 +490,7 @@ struct SamplePDFTestView: View {
     }
 
     private var highlightStorageKey: String {
-        "highlights_\(fileURL.lastPathComponent)"
+        "cellars.reader.\(storageID).highlights"
     }
 
 }

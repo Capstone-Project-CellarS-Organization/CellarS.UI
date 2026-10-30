@@ -19,13 +19,13 @@ struct Book: Identifiable, Codable, Hashable {
     let status: String
     let publisherName: String
     let publishedAt: String?
-    let rightsType: String? = nil
-    let licenseName: String? = nil
-    let rightsEvidenceUrl: String? = nil
-    let rightsHolderName: String? = nil
-    let loanBorrowedAt: String? = nil
-    let loanDueAt: String? = nil
-    let loanStatus: String? = nil
+    var rightsType: String? = nil
+    var licenseName: String? = nil
+    var rightsEvidenceUrl: String? = nil
+    var rightsHolderName: String? = nil
+    var loanBorrowedAt: String? = nil
+    var loanDueAt: String? = nil
+    var loanStatus: String? = nil
     
     enum CodingKeys: String, CodingKey {
         case id = "bookId"
@@ -49,9 +49,25 @@ struct Book: Identifiable, Codable, Hashable {
 
     var loanDueDate: Date? {
         guard let loanDueAt else { return nil }
+
         let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: loanDueAt) ?? ISO8601DateFormatter().date(from: loanDueAt)
+        fractional.formatOptions = [
+            .withInternetDateTime,
+            .withFractionalSeconds
+        ]
+
+        let plain = ISO8601DateFormatter()
+
+        // Loan dates are stored as UTC by the backend.
+        // SQL-backed responses may omit the timezone suffix.
+        for value in [loanDueAt, loanDueAt + "Z"] {
+            if let date = fractional.date(from: value)
+                ?? plain.date(from: value) {
+                return date
+            }
+        }
+
+        return nil
     }
 }
 
