@@ -122,9 +122,11 @@ final class AuthStore: ObservableObject {
             throw AuthError.server("You must agree to the terms.")
         }
 
-        guard role == .reader || role == .student else {
+        guard role == .reader
+                || role == .student
+                || role == .publisher else {
             throw AuthError.server(
-                "Registration is currently available for Reader or Student."
+                "Registration is available for Reader, Student, or Publisher."
             )
         }
 

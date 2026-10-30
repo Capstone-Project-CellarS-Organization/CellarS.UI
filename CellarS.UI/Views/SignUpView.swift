@@ -94,7 +94,7 @@ struct SignUpView: View {
                         .font(.subheadline.bold())
 
                     Picker("", selection: $role) {
-                        ForEach([UserRole.reader, .student]) { role in
+                        ForEach([UserRole.reader, .student, .publisher]) { role in
                             Text(role.rawValue).tag(role)
                         }
                     }
