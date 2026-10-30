@@ -7,6 +7,8 @@ struct BookDetailView: View {
     @State private var isBusy = false
     @State private var alertMessage: String?
     @State private var showingReader = false
+    @State private var showingBorrowTimeframe = false
+    @State private var showingReturnConfirmation = false
 
     let book: Book
     var isAssigned = false
@@ -19,9 +21,11 @@ struct BookDetailView: View {
                     book: book,
                     isReader: auth.role == .reader || (auth.role == .student && isAssigned),
                     isInLibrary: isInLibrary,
+                    canReturn: auth.role == .reader && isInLibrary,
                     onAddToLibrary: addToLibrary,
                     onRead: openBook,
-                    onDownload: downloadBook
+                    onSaveOffline: saveOfflineCopy,
+                    onReturn: { showingReturnConfirmation = true }
                 )
                     .padding(.horizontal)
                     .padding(.top)
@@ -36,10 +40,17 @@ struct BookDetailView: View {
                            let url = URL(string: rightsEvidenceUrl) {
                             Link("View rights source", destination: url)
                         }
-                        if let dueDate = libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate {
-                            Text("Borrowed until \(dueDate.formatted(date: .abbreviated, time: .shortened))")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                        if let loan = libraryStore.library.first(where: { $0.id == book.id }) {
+                            if let borrowedDate = loan.loanBorrowedDate {
+                                Text("Borrowed from \(borrowedDate.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let dueDate = loan.loanDueDate {
+                                Text("Access ends \(dueDate.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,6 +76,25 @@ struct BookDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingBorrowTimeframe) {
+            BorrowTimeframeSheet(bookTitle: book.title) { dueAt in
+                Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token) }
+            }
+        }
+        .confirmationDialog(
+            "Return \(book.title)?",
+            isPresented: $showingReturnConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Return Book", role: .destructive) {
+                Task {
+                    await libraryStore.returnBook(book, userID: auth.userID, token: auth.token)
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Returning now ends access and removes this book's offline copy.")
+        }
         .alert("Book", isPresented: Binding(
             get: { alertMessage != nil },
             set: { if !$0 { alertMessage = nil } }
@@ -74,7 +104,7 @@ struct BookDetailView: View {
             Text(alertMessage ?? "")
         }
         .task {
-                    guard auth.role == .reader else { return }
+            guard auth.role == .reader else { return }
             await libraryStore.load(token: auth.token)
         }
         .onChange(of: libraryStore.errorMessage) { _, message in
@@ -87,7 +117,7 @@ struct BookDetailView: View {
     }
 
     private func addToLibrary() {
-        Task { await libraryStore.borrow(book, token: auth.token) }
+        showingBorrowTimeframe = true
     }
 
     private func openBook() {
@@ -97,12 +127,16 @@ struct BookDetailView: View {
         }
     }
 
-    private func downloadBook() {
+    private func saveOfflineCopy() {
         Task {
             await fetchBook(forceRefresh: true)
             if readerURL != nil {
                 removeTemporaryReaderFile()
-                alertMessage = "An encrypted copy is saved on this device and can be read again while it remains available."
+                if let dueDate = libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate {
+                    alertMessage = "Saved in CellarS for offline reading until \(dueDate.formatted(date: .abbreviated, time: .shortened)). It is not saved to Files."
+                } else {
+                    alertMessage = "Saved in CellarS for offline reading while this book remains available in your library."
+                }
             }
         }
     }
@@ -134,6 +168,61 @@ struct BookDetailView: View {
                 await libraryStore.load(token: token)
             }
             alertMessage = error.localizedDescription
+        }
+    }
+}
+
+struct BorrowTimeframeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var dueAt: Date
+
+    let bookTitle: String
+    let onBorrow: (Date) -> Void
+
+    init(bookTitle: String, onBorrow: @escaping (Date) -> Void) {
+        self.bookTitle = bookTitle
+        self.onBorrow = onBorrow
+        _dueAt = State(initialValue: Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date().addingTimeInterval(14 * 86_400))
+    }
+
+    private var earliestReturn: Date { Date().addingTimeInterval(5 * 60) }
+    private var latestReturn: Date { Date().addingTimeInterval(89 * 86_400) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Borrow \(bookTitle)") {
+                    Text("Your loan starts when you confirm. Choose when access should end.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("The return time must be within 90 days.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    DatePicker(
+                        "Return by",
+                        selection: $dueAt,
+                        in: earliestReturn...latestReturn,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    Text("Access ends at \(dueAt.formatted(date: .long, time: .shortened)). You can read offline in CellarS until then.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section {
+                    Button("Borrow until \(dueAt.formatted(date: .abbreviated, time: .shortened))") {
+                        onBorrow(dueAt)
+                        dismiss()
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .navigationTitle("Loan timeframe")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
         }
     }
 }

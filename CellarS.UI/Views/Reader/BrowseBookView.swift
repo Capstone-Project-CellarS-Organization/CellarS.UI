@@ -6,6 +6,7 @@ struct BrowseBooksView: View {
     @StateObject private var libraryStore = LibraryStore()
     @State private var query = ""
     @State private var scope: Scope = .all
+    @State private var bookToBorrow: Book?
 
     enum Scope: String, CaseIterable, Identifiable {
         case all = "All Books"
@@ -75,7 +76,7 @@ struct BrowseBooksView: View {
                             .swipeActions(edge: .trailing) {
                                 if auth.role == .reader && scope == .all {
                                     Button {
-                                        Task { await libraryStore.borrow(book, token: auth.token) }
+                                        bookToBorrow = book
                                     } label: {
                                         Label("Borrow", systemImage: "book.closed")
                                     }
@@ -112,6 +113,11 @@ struct BrowseBooksView: View {
                 Button("OK", role: .cancel) { libraryStore.errorMessage = nil }
             } message: {
                 Text(libraryStore.errorMessage ?? "")
+            }
+            .sheet(item: $bookToBorrow) { book in
+                BorrowTimeframeSheet(bookTitle: book.title) { dueAt in
+                    Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token) }
+                }
             }
         }
     }

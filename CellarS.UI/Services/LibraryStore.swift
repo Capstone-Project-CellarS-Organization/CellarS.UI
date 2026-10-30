@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import CryptoKit
+import PDFKit
 import Security
 
 @MainActor
@@ -42,9 +43,16 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func borrow(_ book: Book, token: String?) async {
+    func borrow(_ book: Book, dueAt: Date, token: String?) async {
         do {
-            try await send("reader/library/\(book.id)", method: "POST", token: token)
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            try await send(
+                "reader/library/\(book.id)",
+                method: "POST",
+                token: token,
+                queryItems: [URLQueryItem(name: "dueAt", value: formatter.string(from: dueAt))]
+            )
             if let token {
                 library = try await request("reader/library", token: token)
                 saveLoanEntitlements(library, token: token)
@@ -112,6 +120,7 @@ final class LibraryStore: ObservableObject {
                 let encrypted = try Data(contentsOf: protectedCopy)
                 let sealedBox = try AES.GCM.SealedBox(combined: encrypted)
                 let clearPDF = try AES.GCM.open(sealedBox, using: encryptionKey)
+                try validateReadablePDF(clearPDF)
                 try writeReadingCopy(clearPDF, to: readingCopy)
                 return readingCopy
             } catch {
@@ -139,6 +148,7 @@ final class LibraryStore: ObservableObject {
         guard clearPDF.starts(with: Data("%PDF-".utf8)) else {
             throw LibraryError.message("The server did not return a valid PDF.")
         }
+        try validateReadablePDF(clearPDF)
         guard let encrypted = try AES.GCM.seal(clearPDF, using: cacheEncryptionKey(userID: userID)).combined else {
             throw LibraryError.message("The book could not be protected for offline reading.")
         }
@@ -149,6 +159,12 @@ final class LibraryStore: ObservableObject {
         )
         try writeReadingCopy(clearPDF, to: readingCopy)
         return readingCopy
+    }
+
+    private func validateReadablePDF(_ data: Data) throws {
+        guard let document = PDFDocument(data: data), document.pageCount > 0 else {
+            throw LibraryError.message("This book file is damaged or cannot be opened. Please contact the publisher.")
+        }
     }
 
     private func checkCachedBookAccess(bookID: Int, token: String) async throws {
@@ -327,12 +343,23 @@ final class LibraryStore: ObservableObject {
         return try JSONDecoder().decode(Response.self, from: data)
     }
 
-    private func send(_ path: String, method: String, token: String?) async throws {
+    private func send(
+        _ path: String,
+        method: String,
+        token: String?,
+        queryItems: [URLQueryItem] = []
+    ) async throws {
         guard let token, !token.isEmpty else {
             throw LibraryError.message("Sign in to manage your library.")
         }
 
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        var url = baseURL.appendingPathComponent(path)
+        if !queryItems.isEmpty,
+           var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            components.queryItems = queryItems
+            if let queryURL = components.url { url = queryURL }
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 

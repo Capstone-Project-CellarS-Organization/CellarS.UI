@@ -19,6 +19,7 @@ struct SignUpView: View {
     @State private var agreed = false
     @State private var error: String?
     @State private var role: UserRole = .reader
+    @State private var registrationComplete = false
     
     var body: some View {
         ZStack {
@@ -26,6 +27,14 @@ struct SignUpView: View {
                 .ignoresSafeArea(edges: .all)
             
             ScrollView {
+            if registrationComplete, auth.verificationEmail != nil {
+                VerificationNotice(onReturnToSignIn: {
+                    registrationComplete = false
+                    showSignUp = false
+                })
+                .padding(.horizontal, 24)
+                .padding(.top, 48)
+            } else {
             VStack(spacing: 16) {
                 
                 // Logo
@@ -123,11 +132,6 @@ struct SignUpView: View {
                     InlineError(error)
                 }
 
-                if auth.verificationEmail != nil {
-                    VerificationNotice()
-                    Button("Return to sign in") { showSignUp = false }
-                }
-                
                 // Sign up button
                 Button {
                     Task {
@@ -140,6 +144,7 @@ struct SignUpView: View {
                             try await auth.register(name: name, email: email, password: password, role: role, agreed: agreed)
                             error = nil
                             password = ""
+                            registrationComplete = true
                         } catch {
                             self.error = error.localizedDescription
                         }
@@ -161,6 +166,7 @@ struct SignUpView: View {
             }
             .padding(.horizontal)
             .padding(.bottom, 24)
+            }
             }
             .scrollDismissesKeyboard(.interactively)
         }

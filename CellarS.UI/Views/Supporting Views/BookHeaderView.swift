@@ -4,9 +4,11 @@ struct BookHeaderView: View {
     let book: Book
     var isReader = true
     var isInLibrary = true
+    var canReturn = false
     var onAddToLibrary: () -> Void = {}
     var onRead: () -> Void = {}
-    var onDownload: () -> Void = {}
+    var onSaveOffline: () -> Void = {}
+    var onReturn: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 10) {
@@ -25,12 +27,21 @@ struct BookHeaderView: View {
                 if isReader {
                     HStack(spacing: 12) {
                         if isInLibrary {
-                            Button("Read", action: onRead)
-                                .buttonStyle(.borderedProminent)
-                                .tint(.green)
-                            Button("Download", action: onDownload)
-                                .buttonStyle(.borderedProminent)
-                                .tint(.blue)
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 12) {
+                                    Button("Read", action: onRead)
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(.green)
+                                    Button("Save Offline", action: onSaveOffline)
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(.blue)
+                                }
+                                if canReturn {
+                                    Button("Return Book", action: onReturn)
+                                        .buttonStyle(.bordered)
+                                        .tint(.red)
+                                }
+                            }
                         } else {
                             Button("Borrow", action: onAddToLibrary)
                                 .buttonStyle(.borderedProminent)

@@ -54,6 +54,13 @@ struct Book: Identifiable, Codable, Hashable {
         return fractional.date(from: loanDueAt) ?? ISO8601DateFormatter().date(from: loanDueAt)
     }
 
+    var loanBorrowedDate: Date? {
+        guard let loanBorrowedAt else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: loanBorrowedAt) ?? ISO8601DateFormatter().date(from: loanBorrowedAt)
+    }
+
     init(
         id: Int,
         title: String,

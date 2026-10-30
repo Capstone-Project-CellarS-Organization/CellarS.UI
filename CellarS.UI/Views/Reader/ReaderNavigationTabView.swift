@@ -19,10 +19,40 @@ struct ReaderNavigationTabView: View {
             Tab("Browse", systemImage: "book.closed") {
                 BrowseBooksView()
             }
+            Tab("Publish", systemImage: "square.and.pencil") {
+                ReaderPublishingWorkspaceView()
+            }
             Tab("Profile", systemImage: "person") {
                 ProfileView()
             }
         }
+    }
+}
+
+private struct ReaderPublishingWorkspaceView: View {
+    @State private var section = PublishingSection.upload
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Publishing", selection: $section) {
+                Text("New book").tag(PublishingSection.upload)
+                Text("My submissions").tag(PublishingSection.submissions)
+            }
+            .pickerStyle(.segmented)
+            .padding()
+
+            switch section {
+            case .upload:
+                PublisherUploadView()
+            case .submissions:
+                PubllisherBooksRepositoryView()
+            }
+        }
+    }
+
+    private enum PublishingSection {
+        case upload
+        case submissions
     }
 }
 

@@ -12,6 +12,7 @@ struct HomeView: View {
     @StateObject private var libraryStore = LibraryStore()
     @State private var searchText: String = ""
     @State private var currentIndex: Int = 0
+    @State private var bookToBorrow: Book?
 
     private var visibleBooks: [Book] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -72,6 +73,11 @@ struct HomeView: View {
             } message: {
                 Text(libraryStore.errorMessage ?? "")
             }
+            .sheet(item: $bookToBorrow) { book in
+                BorrowTimeframeSheet(bookTitle: book.title) { dueAt in
+                    Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token) }
+                }
+            }
         }
     }
     
@@ -88,7 +94,7 @@ struct HomeView: View {
                         currentIndex: $currentIndex,
                         canBorrow: auth.role == .reader,
                         isInLibrary: libraryStore.library.contains { $0.id == visibleBooks[index].id },
-                        onBorrow: { Task { await libraryStore.borrow(visibleBooks[index], token: auth.token) } },
+                        onBorrow: { bookToBorrow = visibleBooks[index] },
                         details: {
                             NavigationLink("View Details") {
                                 BookDetailView(book: visibleBooks[index])

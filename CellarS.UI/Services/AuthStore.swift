@@ -17,6 +17,11 @@ enum APIConfiguration {
     static let baseURL = URL(
         string: ProcessInfo.processInfo.environment["CELLARS_API_BASE_URL"] ?? defaultBaseURL
     )!
+
+    static var isLocalDevelopmentEndpoint: Bool {
+        guard let host = baseURL.host?.lowercased() else { return false }
+        return host == "localhost" || host == "127.0.0.1" || host == "::1"
+    }
 }
 
 struct AuthUserDTO: Decodable {
@@ -88,7 +93,9 @@ final class AuthStore: ObservableObject {
             Body(name: name, email: email, password: password, role: role.rawValue, agreed: agreed))
         guard response.requiresEmailVerification else { throw AuthError.invalidResponse }
         verificationEmail = email
-        verificationMessage = response.message
+        verificationMessage = APIConfiguration.isLocalDevelopmentEndpoint
+            ? "Your local account was created. Use the verification link in the backend log."
+            : response.message
         // A registration response never authenticates the user
     }
 
@@ -134,7 +141,9 @@ final class AuthStore: ObservableObject {
         defer { isBusy = false }
         struct Body: Encodable { let email: String }
         let response: MessageResponse = try await send("auth/resend-verification", body: Body(email: verificationEmail))
-        verificationMessage = response.message
+        verificationMessage = APIConfiguration.isLocalDevelopmentEndpoint
+            ? "The verification link was written to the backend log; no email was sent."
+            : response.message
     }
 
     func refreshSession() async {

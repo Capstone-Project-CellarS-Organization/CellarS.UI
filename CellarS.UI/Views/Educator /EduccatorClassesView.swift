@@ -86,12 +86,13 @@ struct EduccatorClassesView: View {
         catch { errorMessage = error.localizedDescription }
     }
 
-    @MainActor private func createClass(title: String, term: String) async {
-        guard let token = auth.token else { errorMessage = "Sign in again."; return }
+    @MainActor private func createClass(title: String, term: String) async -> String? {
+        guard let token = auth.token else { return "Sign in again." }
         do {
             try await ClassAPI.send("classes", method: "POST", token: token, body: ["title": title, "term": term])
             await load()
-        } catch { errorMessage = error.localizedDescription }
+            return nil
+        } catch { return error.localizedDescription }
     }
 }
 
@@ -99,15 +100,26 @@ private struct CreateClassSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var term = ""
-    let onCreate: (String, String) async -> Void
+    @State private var submissionError: String?
+    let onCreate: (String, String) async -> String?
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Class name", text: $title)
                 TextField("Term (optional)", text: $term)
+                if let submissionError {
+                    Text(submissionError)
+                        .foregroundStyle(.red)
+                }
                 Button("Create class") {
-                    Task { await onCreate(title.trimmingCharacters(in: .whitespacesAndNewlines), term.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss() }
+                    Task {
+                        submissionError = await onCreate(
+                            title.trimmingCharacters(in: .whitespacesAndNewlines),
+                            term.trimmingCharacters(in: .whitespacesAndNewlines)
+                        )
+                        if submissionError == nil { dismiss() }
+                    }
                 }
                 .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
