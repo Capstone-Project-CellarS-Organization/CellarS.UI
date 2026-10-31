@@ -167,58 +167,50 @@ struct UserManagementView: View {
 
     
     private func deleteUser(_ user: AdminUserDTO) async {
-        guard let token = auth.token else { return }
-        
+        guard let token = auth.token else {
+            self.error = "Please sign in again."
+            self.showErrorAlert = true
+            return
+        }
+
         do {
-            var request = URLRequest(url: APIConfiguration.baseURL.appendingPathComponent("admin/users/\(user.userId)"))
+            let url = APIConfiguration.baseURL
+                .appendingPathComponent("admin")
+                .appendingPathComponent("users")
+                .appendingPathComponent(String(user.userId))
+
+            var request = URLRequest(url: url)
             request.httpMethod = "DELETE"
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            
-            let (data, response) = try await URLSession.shared.data(for: request)
+            request.setValue(
+                "Bearer \(token)",
+                forHTTPHeaderField: "Authorization"
+            )
+
+            let (data, response) =
+                try await URLSession.shared.data(for: request)
+
             guard let http = response as? HTTPURLResponse else {
                 throw AuthError.invalidResponse
             }
-            
-            if (200...299).contains(http.statusCode) {
-                await loadUsers()
-                return
+
+            guard (200...299).contains(http.statusCode) else {
+                let payload = (
+                    try? JSONSerialization.jsonObject(with: data)
+                ) as? [String: Any]
+
+                let message =
+                    (payload?["error"] as? String)
+                    ?? (payload?["message"] as? String)
+                    ?? (payload?["Message"] as? String)
+                    ?? "Deleting the account failed (HTTP \(http.statusCode))."
+
+                throw AuthError.server(message)
             }
-            
-            // Handle "cannot delete own account" (400 Bad Request)
-            if http.statusCode == 400 {
-                let serverMessage: String
-                
-                // Try to parse JSON like { "message": "..." } or { "Message": "..." } or ASP.NET validation errors
-                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                    if let msg = (json["message"] as? String) ?? (json["Message"] as? String) {
-                        serverMessage = msg
-                    } else if
-                        let errors = json["errors"] as? [String: [String]],
-                        let firstError = errors.values.first?.first {
-                        serverMessage = firstError
-                    } else {
-                        serverMessage = "You cannot delete your own account."
-                    }
-                } else {
-                    // Fallback: raw string body
-                    serverMessage = String(data: data, encoding: .utf8) ?? "You cannot delete your own account."
-                }
-                
-                await MainActor.run {
-                    self.error = serverMessage
-                    self.showErrorAlert = true
-                }
-                return
-            }
-            
-            // Other non-success statuses
-            throw AuthError.invalidResponse
-            
+
+            await loadUsers()
         } catch {
-            await MainActor.run {
-                self.error = error.localizedDescription
-                self.showErrorAlert = true
-            }
+            self.error = error.localizedDescription
+            self.showErrorAlert = true
         }
     }
 
