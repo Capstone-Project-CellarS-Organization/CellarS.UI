@@ -1,6 +1,13 @@
 import Foundation
 import Combine
 
+enum LibraryLayout: String, CaseIterable, Identifiable, Codable {
+    case grid = "Grid"
+    case list = "List"
+
+    var id: String { rawValue }
+}
+
 enum LibrarySort: String, CaseIterable, Identifiable, Codable {
     case title = "Title A–Z"
     case genre = "Genre"
@@ -13,16 +20,16 @@ enum LibrarySort: String, CaseIterable, Identifiable, Codable {
 final class LibraryShelfOrder: ObservableObject {
     @Published private(set) var sort: LibrarySort = .title
     @Published private(set) var ids: [Int] = []
-    @Published private(set) var canUndo = false
+    @Published private(set) var layout: LibraryLayout = .grid
 
     private struct Saved: Codable {
         var sort: LibrarySort
         var ids: [Int]
+        var layout: LibraryLayout?
     }
 
     private let defaults: UserDefaults
     private var key: String?
-    private var previous: [Int]?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -39,8 +46,6 @@ final class LibraryShelfOrder: ObservableObject {
         guard nextKey != key else { return }
 
         key = nextKey
-        previous = nil
-        canUndo = false
 
         let saved = nextKey
             .flatMap { defaults.data(forKey: $0) }
@@ -49,6 +54,7 @@ final class LibraryShelfOrder: ObservableObject {
             }
 
         sort = saved?.sort ?? .title
+        layout = saved?.layout ?? .grid
 
         var seen = Set<Int>()
         ids = (saved?.ids ?? []).filter {
@@ -58,6 +64,11 @@ final class LibraryShelfOrder: ObservableObject {
 
     func setSort(_ value: LibrarySort) {
         sort = value
+        save()
+    }
+    
+    func setLayout(_ value: LibraryLayout) {
+        layout = value
         save()
     }
 
@@ -126,28 +137,48 @@ final class LibraryShelfOrder: ObservableObject {
 
         guard from != to else { return true }
 
-        previous = ids
-
         live.insert(live.remove(at: from), at: to)
 
         // Keep saved positions for temporarily unavailable books.
         let visible = Set(live)
         ids = live + ids.filter { !visible.contains($0) }
 
-        canUndo = true
         save()
 
         return true
     }
+    
+    func move(
+        fromOffsets source: IndexSet,
+        toOffset destination: Int,
+        books: [Book]
+    ) {
+        guard key != nil,
+              sort == .custom,
+              !source.isEmpty else {
+            return
+        }
 
-    func undo() {
-        guard let previous else { return }
+        var live = ordered(books).map(\.id)
 
-        let old = Set(previous)
-        ids = previous + ids.filter { !old.contains($0) }
+        guard source.allSatisfy({ live.indices.contains($0) }),
+              (0...live.count).contains(destination) else {
+            return
+        }
 
-        self.previous = nil
-        canUndo = false
+        let moving = source.sorted().map { live[$0] }
+
+        let insertion =
+            destination - source.filter { $0 < destination }.count
+
+        for index in source.sorted().reversed() {
+            live.remove(at: index)
+        }
+
+        live.insert(contentsOf: moving, at: insertion)
+
+        let visible = Set(live)
+        ids = live + ids.filter { !visible.contains($0) }
 
         save()
     }
@@ -155,7 +186,7 @@ final class LibraryShelfOrder: ObservableObject {
     private func save() {
         guard let key,
               let data = try? JSONEncoder().encode(
-                Saved(sort: sort, ids: ids)
+                Saved(sort: sort, ids: ids, layout: layout)
               ) else {
             return
         }

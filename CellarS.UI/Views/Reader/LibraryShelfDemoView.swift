@@ -44,12 +44,6 @@ struct LibraryShelfDemoView: View {
                         .padding(.horizontal)
                 }
 
-                if order.canUndo && order.sort == .custom {
-                    Button("Undo last move") {
-                        order.undo()
-                    }
-                }
-
                 LibraryBookshelfView(
                     books: books,
                     order: order,

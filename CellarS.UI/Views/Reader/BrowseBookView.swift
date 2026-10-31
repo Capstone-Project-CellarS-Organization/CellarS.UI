@@ -8,6 +8,7 @@ struct BrowseBooksView: View {
     @State private var scope: Scope = .all
     @StateObject private var shelfOrder = LibraryShelfOrder()
     @State private var pendingReturn: Book?
+    @State private var libraryEditMode: EditMode = .inactive
 
     enum Scope: String, CaseIterable, Identifiable {
         case all = "All Books"
@@ -71,17 +72,19 @@ struct BrowseBooksView: View {
                             description: Text(scope == .library ? "Borrow a book from All Books to get started." : "Try another title, author, or genre.")
                         )
                     } else if scope == .library {
-                        LibraryBookshelfView(
-                            books: filtered,
-                            order: shelfOrder,
-                            canReorder: query
-                                .trimmingCharacters(in: .whitespacesAndNewlines)
-                                .isEmpty && !libraryStore.isLoading,
-                            onReturn: { pendingReturn = $0 }
-                        )
-                        .id(auth.userID)
-                        .refreshable {
-                            await refresh()
+                        if shelfOrder.layout == .grid {
+                            LibraryBookshelfView(
+                                books: filtered,
+                                order: shelfOrder,
+                                canReorder: canReorderLibrary,
+                                onReturn: { pendingReturn = $0 }
+                            )
+                            .id(auth.userID)
+                            .refreshable {
+                                await refresh()
+                            }
+                        } else {
+                            libraryList
                         }
                     } else {
                         List(filtered) { book in
@@ -117,12 +120,21 @@ struct BrowseBooksView: View {
                 .foregroundStyle(colorScheme == .dark ? .white : .black)
             }
             .task(id: auth.token) {
+                libraryEditMode = .inactive
                 shelfOrder.configure(
                     userID: auth.userID,
                     api: APIConfiguration.baseURL
                 )
 
                 await refresh()
+            }
+            .onChange(of: shelfOrder.layout) { _, _ in
+                libraryEditMode = .inactive
+            }
+            .onChange(of: canReorderLibrary) { _, allowed in
+                if !allowed {
+                    libraryEditMode = .inactive
+                }
             }
             .onChange(of: libraryStore.library.map(\.id)) { _, _ in
                 shelfOrder.synchronize(libraryStore.library)
@@ -172,8 +184,77 @@ struct BrowseBooksView: View {
         }
     }
     
+    private var canReorderLibrary: Bool {
+        scope == .library
+            && shelfOrder.sort == .custom
+            && query
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty
+            && !libraryStore.isLoading
+    }
+
+    private var libraryList: some View {
+        List {
+            ForEach(shelfOrder.ordered(filtered)) { book in
+                NavigationLink {
+                    BookDetailView(book: book)
+                } label: {
+                    BookListItem(book: book)
+                }
+                .listRowBackground(
+                    colorScheme == .dark
+                        ? Color(white: 0.10)
+                        : Color.white
+                )
+                .swipeActions(
+                    edge: .trailing,
+                    allowsFullSwipe: false
+                ) {
+                    Button(role: .destructive) {
+                        pendingReturn = book
+                    } label: {
+                        Label(
+                            "Return",
+                            systemImage: "arrow.uturn.backward"
+                        )
+                    }
+                }
+                .moveDisabled(!canReorderLibrary)
+            }
+            .onMove { source, destination in
+                guard canReorderLibrary else { return }
+
+                shelfOrder.move(
+                    fromOffsets: source,
+                    toOffset: destination,
+                    books: libraryStore.library
+                )
+            }
+        }
+        .environment(\.editMode, $libraryEditMode)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            await refresh()
+        }
+    }
+
     private var shelfControls: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Picker(
+                "Library layout",
+                selection: Binding(
+                    get: { shelfOrder.layout },
+                    set: { shelfOrder.setLayout($0) }
+                )
+            ) {
+                Text("Grid").tag(LibraryLayout.grid)
+                Text("List").tag(LibraryLayout.list)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Library layout")
+
             HStack {
                 Text(
                     "\(filtered.count) \(filtered.count == 1 ? "book" : "books")"
@@ -183,9 +264,15 @@ struct BrowseBooksView: View {
 
                 Spacer()
 
-                if shelfOrder.sort == .custom && shelfOrder.canUndo {
-                    Button("Undo move") {
-                        shelfOrder.undo()
+                if shelfOrder.layout == .list && canReorderLibrary {
+                    Button(
+                        libraryEditMode.isEditing ? "Done" : "Reorder"
+                    ) {
+                        withAnimation {
+                            libraryEditMode = libraryEditMode.isEditing
+                                ? .inactive
+                                : .active
+                        }
                     }
                 }
 
@@ -215,18 +302,24 @@ struct BrowseBooksView: View {
             }
 
             if shelfOrder.sort == .custom {
-                Text(
-                    query
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                        .isEmpty
-                        ? "Hold a book, then drag it onto another cover to change its position."
-                        : "Clear search to rearrange your full library."
-                )
-                .readerFont(.footnote)
-                .foregroundStyle(.secondary)
+                Text(reorderingHint)
+                    .readerFont(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal)
+    }
+
+    private var reorderingHint: String {
+        if !query
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty {
+            return "Clear search to rearrange your full library."
+        }
+
+        return shelfOrder.layout == .grid
+            ? "Hold a book, then drag it onto another cover to change its position."
+            : "Tap Reorder, then drag the handles to change the book order."
     }
 
     private func refresh() async {
