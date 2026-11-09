@@ -35,7 +35,7 @@ final class TextToSpeechService: NSObject, ObservableObject {
         let requestID = playbackRequestID
         
         guard let url = URL(
-            string: "https://proxy-skirts-leture-receiver.trycloudflare.com/api/tts/synthesize"
+            string: "https://epinions-interstate-ceramic-vary.trycloudflare.com/api/tts/synthesize"
         ) else {
             print("TTS: Invalid backend URL")
             return

@@ -66,6 +66,11 @@ struct InteractivePDFReaderView: View {
     @State private var showSimplifySheet = false
     @State private var showClearAllConfirmation = false
     @State private var simplifyError: String?
+    @State private var isExplaining = false
+    @State private var explainOriginalText = ""
+    @State private var explanationText = ""
+    @State private var showExplainSheet = false
+    @State private var explainError: String?
     // Keep the same PDFView instance while SwiftUI updates the reader.
     @State private var pdfView = ReaderPDFView()
     var body: some View {
@@ -86,6 +91,36 @@ struct InteractivePDFReaderView: View {
                     ttsPlaybackControls
                         .padding(.horizontal, 16)
                         .padding(.bottom, 16)
+                }
+            }
+            .overlay {
+                if isExplaining || isSimplifying {
+                    ZStack {
+                        Color.black.opacity(0.25)
+                            .ignoresSafeArea()
+
+                        VStack(spacing: 16) {
+                            ProgressView()
+                                .controlSize(.large)
+
+                            Text(
+                                isExplaining
+                                ? "AI is explaining..."
+                                : "AI is simplifying..."
+                            )
+                            .font(.headline)
+
+                            Text("Please wait a moment.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(28)
+                        .background(
+                            .regularMaterial,
+                            in: RoundedRectangle(cornerRadius: 20)
+                        )
+                        .shadow(radius: 10)
+                    }
                 }
             }
             .navigationTitle(title)
@@ -139,6 +174,27 @@ struct InteractivePDFReaderView: View {
             } message: {
                 Text(simplifyError ?? "")
             }
+            
+            .sheet(isPresented: $showExplainSheet) {
+                AIExplainResultView(
+                    originalText: explainOriginalText,
+                    explanation: explanationText
+                )
+            }
+            .alert(
+                "AI Explain",
+                isPresented: Binding(
+                    get: { explainError != nil },
+                    set: { if !$0 { explainError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {
+                    explainError = nil
+                }
+            } message: {
+                Text(explainError ?? "")
+            }
+
     }
 
     // MARK: - Save Reading Progress
@@ -217,6 +273,7 @@ struct InteractivePDFReaderView: View {
         }
         pdfView.onRemoveHighlight = { removeSelectedHighlights() }
         pdfView.onSimplify = { simplifySelectedText() }
+        pdfView.onExplain = { explainSelectedText() }
         pdfView.onSpeak = { listenToText() }
     }
 
@@ -253,7 +310,45 @@ struct InteractivePDFReaderView: View {
         }
 
     }
+    
+    // MARK: - AI Explain
+    private func explainSelectedText() {
+        guard !isExplaining,
+              let selectedText = pdfView.currentSelection?.string,
+              !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            if !isExplaining {
+                explainError = "Please select some text first."
+            }
+            return
+        }
 
+        explainOriginalText = selectedText
+        isExplaining = true
+
+        Task {
+            do {
+                let result = try await AISimplifyService.shared.explain(
+                    text: selectedText
+                )
+
+                await MainActor.run {
+                    explanationText = result
+                    isExplaining = false
+                    showExplainSheet = true
+                }
+            } catch {
+                await MainActor.run {
+                    isExplaining = false
+                    explainError = "Unable to explain the selected text. Please try again."
+                }
+
+                print("AI Explain failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    
     // MARK: - Text to Speech
     private func listenToText() {
         if ttsService.isPlaying {
@@ -542,6 +637,49 @@ private struct AISimplifyResultView: View {
 
 }
 
+
+private struct AIExplainResultView: View {
+    let originalText: String
+    let explanation: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Label("Selected Text", systemImage: "doc.text")
+                        .font(.headline)
+
+                    Text(originalText)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+
+                    Divider()
+
+                    Label("AI Explanation", systemImage: "lightbulb")
+                        .font(.headline)
+
+                    Text(.init(explanation))
+                        .textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+            .navigationTitle("AI Explain")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+
 // MARK: - Highlight Storage Model
 private struct SavedHighlight: Codable {
     let pageIndex: Int
@@ -585,6 +723,7 @@ private final class ReaderPDFView: PDFView {
     var onHighlight: ((String) -> Void)?
     var onRemoveHighlight: (() -> Void)?
     var onSimplify: (() -> Void)?
+    var onExplain: (() -> Void)?
     var onSpeak: (() -> Void)?
     var onPageChanged: (() -> Void)?
     var restorePageIndex: Int?
@@ -636,13 +775,17 @@ private final class ReaderPDFView: PDFView {
             [weak self] _ in
             self?.onSimplify?()
         }
+        let explain = UIAction(title: "AI Explain", image: UIImage(systemName: "lightbulb")) {
+            [weak self] _ in
+            self?.onExplain?()
+        }
         let listen = UIAction(title: "Read Aloud", image: UIImage(systemName: "speaker.wave.2")) {
             [weak self] _ in
             self?.onSpeak?()
         }
         let custom = UIMenu(
             title: "CellarS", options: .displayInline,
-            children: [highlightMenu, remove, simplify, listen])
+            children: [highlightMenu, remove, simplify, explain, listen])
         builder.insertChild(custom, atStartOfMenu: .standardEdit)
     }
 }
