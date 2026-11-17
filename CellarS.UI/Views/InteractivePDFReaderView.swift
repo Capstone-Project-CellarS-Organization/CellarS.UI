@@ -71,8 +71,12 @@ struct InteractivePDFReaderView: View {
     @State private var explanationText = ""
     @State private var showExplainSheet = false
     @State private var explainError: String?
-    // Keep the same PDFView instance while SwiftUI updates the reader.
     @State private var pdfView = ReaderPDFView()
+    @State private var notesStore: ReaderNotesStore?
+    @State private var showNotesSheet = false
+    @State private var showNoteEditor = false
+    @State private var noteSelectedText: String?
+    @State private var notePageIndex: Int?
     var body: some View {
         PDFDocumentView(
             fileURL: fileURL,
@@ -83,6 +87,10 @@ struct InteractivePDFReaderView: View {
             }
         )
             .onAppear {
+                if notesStore == nil {
+                    notesStore = ReaderNotesStore(bookID: storageID)
+                }
+                
                 configureSelectionMenu()
                 configureProgressTracking()
             }
@@ -128,6 +136,14 @@ struct InteractivePDFReaderView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button {
+                            showNotesSheet = true
+                        } label: {
+                            Label("My Notes", systemImage: "note.text")
+                        }
+                        
+                        Divider()
+                        
                         Button(role: .destructive) {
                             showClearAllConfirmation = true
                         } label: {
@@ -181,6 +197,21 @@ struct InteractivePDFReaderView: View {
                     explanation: explanationText
                 )
             }
+            .sheet(isPresented: $showNotesSheet) {
+                ReaderNotesView(
+                    store: notesStore ?? ReaderNotesStore(bookID: storageID),
+                    onGoToPage: { pageIndex in
+                        goToNotePage(pageIndex)
+                    }
+                )
+            }
+            .sheet(isPresented: $showNoteEditor) {
+                ReaderNoteEditorView(
+                    store: notesStore ?? ReaderNotesStore(bookID: storageID),
+                    initialSelectedText: noteSelectedText,
+                    initialPageIndex: notePageIndex
+                )
+            }
             .alert(
                 "AI Explain",
                 isPresented: Binding(
@@ -195,6 +226,23 @@ struct InteractivePDFReaderView: View {
                 Text(explainError ?? "")
             }
 
+    }
+    
+    // MARK: - Navigate to Note Page
+    private func goToNotePage(_ pageIndex: Int) {
+        guard let document = pdfView.document,
+              pageIndex >= 0,
+              pageIndex < document.pageCount,
+              let page = document.page(at: pageIndex) else {
+            return
+        }
+
+        showNotesSheet = false
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            pdfView.go(to: page)
+            saveReadingProgress()
+        }
     }
 
     // MARK: - Save Reading Progress
@@ -274,9 +322,49 @@ struct InteractivePDFReaderView: View {
         pdfView.onRemoveHighlight = { removeSelectedHighlights() }
         pdfView.onSimplify = { simplifySelectedText() }
         pdfView.onExplain = { explainSelectedText() }
+        pdfView.onAddToNotes = { addSelectedTextToNotes() }
         pdfView.onSpeak = { listenToText() }
-    }
+        pdfView.onHighlightTapped = { text, pageIndex in
+            noteSelectedText = text
+            notePageIndex = pageIndex
 
+            if notesStore == nil {
+                notesStore = ReaderNotesStore(bookID: storageID)
+            }
+
+            showNoteEditor = true
+        }
+    }
+    
+
+    // MARK: - Add to Notes
+    private func addSelectedTextToNotes() {
+        let selectedText = pdfView.cachedSelectedText
+            ?? pdfView.currentSelection?.string
+
+        guard let text = selectedText?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else {
+            print("DEBUG NOTES: No selected text available")
+            return
+        }
+
+        noteSelectedText = text
+        notePageIndex = pdfView.cachedSelectedPageIndex
+
+        if notesStore == nil {
+            notesStore = ReaderNotesStore(bookID: storageID)
+        }
+
+        print("DEBUG NOTES: Selected text = \(text)")
+        print("DEBUG NOTES: Page = \(notePageIndex ?? -1)")
+
+        showNoteEditor = true
+
+        pdfView.cachedSelectedText = nil
+        pdfView.cachedSelectedPageIndex = nil
+    }
+    
     // MARK: - AI Simplify
     private func simplifySelectedText() {
         guard let selection = pdfView.currentSelection,
@@ -392,6 +480,7 @@ struct InteractivePDFReaderView: View {
             page.removeAnnotation(annotation)
         }
 
+        let highlightGroupID = UUID().uuidString
         for lineSelection in lineSelections {
             for page in lineSelection.pages {
                 let bounds = lineSelection.bounds(for: page)
@@ -402,6 +491,7 @@ struct InteractivePDFReaderView: View {
                     withProperties: nil
                 )
                 annotation.color = color.uiColor.withAlphaComponent(0.5)
+                annotation.userName = highlightGroupID
                 page.addAnnotation(annotation)
             }
 
@@ -514,7 +604,8 @@ struct InteractivePDFReaderView: View {
                     y: bounds.origin.y,
                     width: bounds.width,
                     height: bounds.height,
-                    color: HighlightColor.matching(annotation.color).rawValue
+                    color: HighlightColor.matching(annotation.color).rawValue,
+                    groupID: annotation.userName
                 ))
             }
         }
@@ -567,6 +658,7 @@ struct InteractivePDFReaderView: View {
             )
             let color = HighlightColor(rawValue: saved.color ?? "yellow") ?? .yellow
             annotation.color = color.uiColor.withAlphaComponent(0.5)
+            annotation.userName = saved.groupID
             page.addAnnotation(annotation)
         }
     }
@@ -687,8 +779,8 @@ private struct SavedHighlight: Codable {
     let y: CGFloat
     let width: CGFloat
     let height: CGFloat
-    // Optional so older saved highlights (without a color field) still decode.
     let color: String?
+    let groupID: String?
 }
 
 // MARK: - PDFKit Wrapper
@@ -717,19 +809,22 @@ private struct PDFDocumentView: UIViewRepresentable {
 }
 
 // MARK: - PDFKit selection menu (iOS 16+)
-// PDFKit owns some of its text-selection responders. Menu behavior can
-// vary between iOS versions; test selection actions on the target device.
 private final class ReaderPDFView: PDFView {
     var onHighlight: ((String) -> Void)?
+    var onHighlightTapped: ((String, Int) -> Void)?
     var onRemoveHighlight: (() -> Void)?
     var onSimplify: (() -> Void)?
     var onExplain: (() -> Void)?
     var onSpeak: (() -> Void)?
+    var onAddToNotes: (() -> Void)?
     var onPageChanged: (() -> Void)?
+    var cachedSelectedText: String?
+    var cachedSelectedPageIndex: Int?
     var restorePageIndex: Int?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        configureHighlightTap()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(pageDidChange),
@@ -740,6 +835,7 @@ private final class ReaderPDFView: PDFView {
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        configureHighlightTap()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(pageDidChange),
@@ -748,6 +844,90 @@ private final class ReaderPDFView: PDFView {
         )
     }
 
+    private func configureHighlightTap() {
+        let tap = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleHighlightTap(_:))
+        )
+
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        addGestureRecognizer(tap)
+    }
+
+    @objc private func handleHighlightTap(
+        _ gesture: UITapGestureRecognizer
+    ) {
+        guard gesture.state == .ended,
+              let document = document else {
+            return
+        }
+
+        let location = gesture.location(in: self)
+
+        guard let page = page(
+            for: location,
+            nearest: false
+        ) else {
+            return
+        }
+
+        let point = convert(
+            location,
+            to: page
+        )
+
+        guard let annotation = page.annotations.first(where: {
+            $0.type == "Highlight" &&
+            $0.bounds.contains(point)
+        }) else {
+            return
+        }
+
+        let groupID = annotation.userName
+
+        let groupedAnnotations: [PDFAnnotation]
+
+        if let groupID, !groupID.isEmpty {
+            groupedAnnotations = page.annotations.filter {
+                $0.type == "Highlight" &&
+                $0.userName == groupID
+            }
+        } else {
+            groupedAnnotations = [annotation]
+        }
+
+        let sortedAnnotations = groupedAnnotations.sorted {
+            $0.bounds.midY > $1.bounds.midY
+        }
+
+        let selectedText = sortedAnnotations.compactMap { item in
+            page.selection(for: item.bounds)?.string?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty }
+            .joined(separator: " ")
+
+        guard !selectedText.isEmpty else {
+            return
+        }
+        
+        let pageIndex = document.index(for: page)
+
+        guard pageIndex >= 0 else {
+            return
+        }
+
+        onHighlightTapped?(selectedText, pageIndex)
+    }
+    
+    override func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith
+        otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+    
     @objc private func pageDidChange() {
         guard restorePageIndex == nil else { return }
         onPageChanged?()
@@ -760,6 +940,20 @@ private final class ReaderPDFView: PDFView {
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         guard builder.system == .context else { return }
+        if let selection = currentSelection,
+           let text = selection.string,
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+
+            cachedSelectedText = text
+
+            if let document = document,
+               let page = selection.pages.first {
+                let index = document.index(for: page)
+                cachedSelectedPageIndex = index >= 0 ? index : nil
+            } else {
+                cachedSelectedPageIndex = nil
+            }
+        }
         let colorActions = ["yellow", "green", "pink", "blue", "purple"].map { color in
             UIAction(title: color.capitalized) { [weak self] _ in
                 self?.onHighlight?(color)
@@ -779,13 +973,19 @@ private final class ReaderPDFView: PDFView {
             [weak self] _ in
             self?.onExplain?()
         }
+        let addToNotes = UIAction(
+            title: "Add to Notes",
+            image: UIImage(systemName: "note.text.badge.plus")
+        ) { [weak self] _ in
+            self?.onAddToNotes?()
+        }
         let listen = UIAction(title: "Read Aloud", image: UIImage(systemName: "speaker.wave.2")) {
             [weak self] _ in
             self?.onSpeak?()
         }
         let custom = UIMenu(
             title: "CellarS", options: .displayInline,
-            children: [highlightMenu, remove, simplify, explain, listen])
+            children: [highlightMenu, remove, addToNotes, simplify, explain, listen])
         builder.insertChild(custom, atStartOfMenu: .standardEdit)
     }
 }
