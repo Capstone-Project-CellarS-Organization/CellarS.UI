@@ -10,14 +10,28 @@ private struct EducatorClassDTO: Decodable, Identifiable {
     var id: Int { classId }
 }
 
+private enum ClassSheet: Identifiable {
+    case create
+    case assignBooks(EducatorClassDTO)
+    case addStudent(EducatorClassDTO)
+    case viewStudents(EducatorClassDTO)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .assignBooks(let item): return "assign-\(item.classId)"
+        case .addStudent(let item): return "add-\(item.classId)"
+        case .viewStudents(let item): return "students-\(item.classId)"
+        }
+    }
+}
+
 struct EduccatorClassesView: View {
     @EnvironmentObject private var auth: AuthStore
     @State private var classes: [EducatorClassDTO] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
-    @State private var showingCreate = false
-    @State private var selectedClass: EducatorClassDTO?
-    @State private var addingStudentTo: EducatorClassDTO?
+    @State private var activeSheet: ClassSheet?
 
     var body: some View {
         NavigationStack {
@@ -36,7 +50,7 @@ struct EduccatorClassesView: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Button("Assign books") { selectedClass = item }
+                                Button("Assign books") { activeSheet = .assignBooks(item) }
                                     .buttonStyle(.bordered)
                             }
                             if item.assignedBooks.isEmpty {
@@ -46,8 +60,16 @@ struct EduccatorClassesView: View {
                                     Text("\(book.title) · \(book.author)").font(.subheadline)
                                 }
                             }
-                            Button("Add student by email") { addingStudentTo = item }
-                                .font(.subheadline)
+                            HStack {
+                                Button("Add student by email") { activeSheet = .addStudent(item) }
+                                    .font(.subheadline)
+                                Spacer()
+                                Button { activeSheet = .viewStudents(item) } label: {
+                                    Label("View Students", systemImage: "person.2")
+                                        .font(.subheadline)
+                                }
+                            }
+                            .buttonStyle(.borderless)
                         }
                     }
                     .refreshable { await load() }
@@ -56,21 +78,27 @@ struct EduccatorClassesView: View {
             .navigationTitle("My Classes")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingCreate = true } label: { Image(systemName: "plus") }
+                    Button { activeSheet = .create } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Create class")
                 }
             }
             .task { await load() }
-            .sheet(isPresented: $showingCreate) {
-                CreateClassSheet { title, term in await createClass(title: title, term: term) }
-            }
-            .sheet(item: $selectedClass) { item in
-                AssignBooksSheet(classID: item.classId, onAssigned: { await load() })
-                    .environmentObject(auth)
-            }
-            .sheet(item: $addingStudentTo) { item in
-                AddStudentSheet(classID: item.classId, onAdded: { await load() })
-                    .environmentObject(auth)
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .create:
+                    CreateClassSheet { title, term in
+                        await createClass(title: title, term: term)
+                    }
+                case .assignBooks(let item):
+                    AssignBooksSheet(classID: item.classId, onAssigned: { await load() })
+                        .environmentObject(auth)
+                case .addStudent(let item):
+                    AddStudentSheet(classID: item.classId, onAdded: { await load() })
+                        .environmentObject(auth)
+                case .viewStudents(let item):
+                    ClassStudentListView(classID: item.classId, classTitle: item.title)
+                        .environmentObject(auth)
+                }
             }
             .alert("Classes", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) { errorMessage = nil }
@@ -92,6 +120,90 @@ struct EduccatorClassesView: View {
             try await ClassAPI.send("classes", method: "POST", token: token, body: ["title": title, "term": term])
             await load()
         } catch { errorMessage = error.localizedDescription }
+    }
+}
+
+private struct ClassStudentDTO: Decodable, Identifiable {
+    let studentId: Int
+    let name: String
+    let email: String
+    var id: Int { studentId }
+}
+
+private struct ClassStudentListView: View {
+    @EnvironmentObject private var auth: AuthStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var students: [ClassStudentDTO] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+
+    let classID: Int
+    let classTitle: String
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading && students.isEmpty {
+                    ProgressView("Loading students…")
+                } else if students.isEmpty && errorMessage == nil {
+                    ContentUnavailableView("No students yet", systemImage: "person.2.slash",
+                                           description: Text("Add a student to see them here."))
+                } else {
+                    List(students) { student in
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(.blue)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(student.name).font(.headline)
+                                Text(student.email)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .refreshable { await loadStudents() }
+                }
+            }
+            .navigationTitle("Class Students")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(classTitle).font(.subheadline).fontWeight(.semibold)
+                    Text("\(students.count) students")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(.regularMaterial)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task { await loadStudents() }
+            .alert("Unable to load students", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("Retry") { errorMessage = nil; Task { await loadStudents() } }
+                Button("Cancel", role: .cancel) { errorMessage = nil }
+            } message: { Text(errorMessage ?? "") }
+        }
+    }
+
+    @MainActor private func loadStudents() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            students = try await ClassAPI.request("classes/\(classID)/students", token: auth.token)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 

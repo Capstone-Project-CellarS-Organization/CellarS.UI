@@ -53,7 +53,7 @@
       <EnvironmentVariables>
          <EnvironmentVariable
             key = "CELLARS_API_BASE_URL"
-            value = "http://localhost:5031/api"
+            value = "https://epinions-interstate-ceramic-vary.trycloudflare.com/api"
             isEnabled = "YES">
          </EnvironmentVariable>
       </EnvironmentVariables>

@@ -20,11 +20,11 @@ final class AISimplifyService {
     private struct SimplifyResponse: Decodable {
         let simplifiedText: String
     }
-
+    
     func simplify(text: String) async throws -> String {
 
         guard let url = URL(
-            string: "https://proxy-skirts-leture-receiver.trycloudflare.com/api/ai/simplify"
+            string: "https://epinions-interstate-ceramic-vary.trycloudflare.com/api/ai/simplify"
         ) else {
             throw URLError(.badURL)
         }
@@ -58,4 +58,35 @@ final class AISimplifyService {
 
         return result.simplifiedText
     }
+    
+    private struct ExplainResponse: Decodable {
+        let explanation: String
+    }
+
+    func explain(text: String) async throws -> String {
+        let baseURL = "https://epinions-interstate-ceramic-vary.trycloudflare.com"
+
+        guard let url = URL(string: "\(baseURL)/api/ai/explain") else {
+            throw URLError(.badURL)
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(SimplifyRequest(text: text))
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        guard let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+
+        return try JSONDecoder()
+            .decode(ExplainResponse.self, from: data)
+            .explanation
+    }
+
+
+    
 }
