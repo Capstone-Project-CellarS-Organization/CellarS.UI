@@ -15,6 +15,7 @@ import UIKit
 struct ExploreView: View {
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var libraryStore = LibraryStore()
+    @StateObject private var recommendations = RecommendationStore()
     @State private var searchText = ""
     @State private var selectedGenre: String?
 
@@ -64,7 +65,7 @@ struct ExploreView: View {
                     } else if approvedBooks.isEmpty {
                         emptyState
                     } else {
-                        topBooksSection
+                        recommendationSections
                         categoriesSection
                         discoverSection
                     }
@@ -77,10 +78,10 @@ struct ExploreView: View {
             .navigationTitle("Explore")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable {
-                await libraryStore.load(token: auth.token)
+                await loadExplore()
             }
             .task(id: auth.token) {
-                await libraryStore.load(token: auth.token)
+                await loadExplore()
             }
         }
     }
@@ -124,56 +125,141 @@ struct ExploreView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
-    // MARK: - Top Three per Genre
+    private func loadExplore() async {
+        async let catalog: Void = libraryStore.load(
+            token: auth.token,
+            includePersonalLibrary: false
+        )
 
-    private var topBooksSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ExploreSectionHeading(title: "Top Books by Category", icon: "trophy.fill")
+        async let suggestions: Void = recommendations.load(
+            token: auth.token
+        )
 
-            Text("Showing up to 3 available books per category. Popularity rankings are not available yet.")
-                .font(.caption)
+        _ = await (catalog, suggestions)
+    }
+
+    @ViewBuilder
+    private var recommendationSections: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ExploreSectionHeading(
+                title: "Recommended for You",
+                icon: "sparkles"
+            )
+
+            if recommendations.isLoading && recommendations.feed == nil {
+                ProgressView("Finding books for you…")
+            }
+
+            if let error = recommendations.errorMessage {
+                Text(error)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                Button("Retry recommendations") {
+                    Task {
+                        await recommendations.load(token: auth.token)
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
+
+            if let error = recommendations.dismissError {
+                Text(error)
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+            }
+
+            if let feed = recommendations.feed {
+                Text(
+                    feed.personalized
+                    ? "Based on your borrowing history and preferred genres."
+                    : "Explore available books. Borrowing books helps personalize these suggestions."
+                )
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            ForEach(genres, id: \.self) { genre in
-                let books = approvedBooks.filter { $0.genre == genre }
-
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text(genre)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-
-                        Spacer()
-
-                        Button("See all") {
-                            selectedGenre = genre
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(accent)
-                    }
-
-                    GeometryReader { geometry in
-                        let spacing: CGFloat = 12
-                        let tileWidth = min(110, (geometry.size.width - spacing * 2) / 3)
-
-                        HStack(alignment: .top, spacing: spacing) {
-                            ForEach(Array(books.prefix(3).enumerated()), id: \.element.id) { index, book in
-                                NavigationLink {
-                                    BookDetailView(book: book)
-                                } label: {
-                                    ExploreBookTile(book: book, position: index + 1)
-                                        .frame(width: tileWidth, alignment: .topLeading)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    .frame(height: 218)
+                if feed.recommended.isEmpty {
+                    Text(
+                        "No new suggestions right now. You can still browse the catalog below."
+                    )
+                    .foregroundStyle(.secondary)
                 }
-                .padding(16)
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18))
+
+                ForEach(feed.recommended) { item in
+                    VStack(alignment: .leading, spacing: 8) {
+                        NavigationLink {
+                            BookDetailView(book: item.book)
+                        } label: {
+                            ExploreBookRow(book: item.book)
+                        }
+                        .buttonStyle(.plain)
+
+                        Text(item.reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Button {
+                            Task {
+                                await recommendations.dismiss(
+                                    item.id,
+                                    token: auth.token
+                                )
+                            }
+                        } label: {
+                            Label(
+                                recommendations.dismissing.contains(item.id)
+                                    ? "Saving…"
+                                    : "Not interested",
+                                systemImage: "hand.thumbsdown"
+                            )
+                            .font(.subheadline)
+                            .frame(minHeight: 44)
+                        }
+                        .disabled(
+                            recommendations.dismissing.contains(item.id)
+                        )
+                        .accessibilityLabel(
+                            "Not interested in \(item.book.title)"
+                        )
+                    }
+                }
+            }
+        }
+
+        if let feed = recommendations.feed {
+            if !feed.popular.isEmpty {
+                recommendationShelf(
+                    "Popular This Month",
+                    icon: "chart.bar.fill",
+                    books: feed.popular
+                )
+            }
+
+            if !feed.recent.isEmpty {
+                recommendationShelf(
+                    "Recently Added",
+                    icon: "clock",
+                    books: feed.recent
+                )
+            }
+        }
+    }
+
+    private func recommendationShelf(
+        _ title: String,
+        icon: String,
+        books: [Book]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ExploreSectionHeading(title: title, icon: icon)
+
+            ForEach(books) { book in
+                NavigationLink {
+                    BookDetailView(book: book)
+                } label: {
+                    ExploreBookRow(book: book)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -294,7 +380,7 @@ struct ExploreView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button("Try Again") {
-                Task { await libraryStore.load(token: auth.token) }
+                Task { await loadExplore() }
             }
             .buttonStyle(.borderedProminent)
             .tint(accent)
@@ -324,41 +410,6 @@ private struct ExploreSectionHeading: View {
         Label(title, systemImage: icon)
             .font(.title3.bold())
             .foregroundStyle(.primary)
-    }
-}
-
-private struct ExploreBookTile: View {
-    let book: Book
-    let position: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ZStack(alignment: .topLeading) {
-                ExploreBookCover(book: book)
-                    .frame(maxWidth: .infinity)
-                    .aspectRatio(0.72, contentMode: .fit)
-
-                Text("\(position)")
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Color.black.opacity(0.75))
-                    .clipShape(Circle())
-                    .padding(8)
-            }
-
-            Text(book.title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(book.author)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
     }
 }
 
