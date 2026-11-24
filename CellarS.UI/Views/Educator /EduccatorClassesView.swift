@@ -1,6 +1,6 @@
 import SwiftUI
 
-private struct EducatorClassDTO: Decodable, Identifiable {
+struct EducatorClassDTO: Decodable, Identifiable {
     let classId: Int
     let title: String
     let classCode: String
@@ -15,6 +15,7 @@ private enum ClassSheet: Identifiable {
     case assignBooks(EducatorClassDTO)
     case addStudent(EducatorClassDTO)
     case viewStudents(EducatorClassDTO)
+    case studentProgress(EducatorClassDTO)
 
     var id: String {
         switch self {
@@ -22,6 +23,7 @@ private enum ClassSheet: Identifiable {
         case .assignBooks(let item): return "assign-\(item.classId)"
         case .addStudent(let item): return "add-\(item.classId)"
         case .viewStudents(let item): return "students-\(item.classId)"
+        case .studentProgress(let item): return "progress-\(item.classId)"
         }
     }
 }
@@ -70,6 +72,16 @@ struct EduccatorClassesView: View {
                                 }
                             }
                             .buttonStyle(.borderless)
+                            Button {
+                                activeSheet = .studentProgress(item)
+                            } label: {
+                                Label(
+                                    "Student Progress",
+                                    systemImage: "chart.bar.xaxis"
+                                )
+                                .font(.subheadline)
+                            }
+                            .buttonStyle(.borderless)
                         }
                     }
                     .refreshable { await load() }
@@ -98,6 +110,9 @@ struct EduccatorClassesView: View {
                 case .viewStudents(let item):
                     ClassStudentListView(classID: item.classId, classTitle: item.title)
                         .environmentObject(auth)
+                case .studentProgress(let item):
+                    EducatorStudentProgressView(classID: item.classId, classTitle: item.title)
+                    .environmentObject(auth)
                 }
             }
             .alert("Classes", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {

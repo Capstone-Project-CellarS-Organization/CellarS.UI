@@ -59,6 +59,7 @@ struct InteractivePDFReaderView: View {
     let fileURL: URL
     let title: String
     let storageID: String
+    var onProgressChanged: ((Int, Int) -> Void)? = nil
     @StateObject private var ttsService = TextToSpeechService()
     @State private var isSimplifying = false
     @State private var originalText = ""
@@ -263,6 +264,7 @@ struct InteractivePDFReaderView: View {
         guard pageIndex >= 0 else { return }
         UserDefaults.standard.set(pageIndex, forKey: readingProgressKey)
         print("DEBUG PROGRESS SAVE: page \(pageIndex + 1)")
+        onProgressChanged?(pageIndex + 1, document.pageCount)
     }
 
     private func restoreReadingProgress() {

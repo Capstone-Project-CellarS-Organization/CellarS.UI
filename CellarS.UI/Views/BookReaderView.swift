@@ -2,6 +2,7 @@ import CryptoKit
 import SwiftUI
 
 struct BookReaderView: View {
+    @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -25,7 +26,13 @@ struct BookReaderView: View {
         InteractivePDFReaderView(
             fileURL: fileURL,
             title: title,
-            storageID: storageID
+            storageID: storageID,
+            onProgressChanged: { page, totalPages in
+                ReadingProgressService.shared.enqueue(
+                    bookID: bookID, userID: userID, page: page,
+                    totalPages: totalPages, auth: auth
+                )
+            }
         )
         .id(storageID)
         .overlay {
