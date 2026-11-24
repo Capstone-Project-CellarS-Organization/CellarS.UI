@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var auth = AuthStore(baseURL: APIConfiguration.baseURL)
+    @EnvironmentObject private var auth: AuthStore
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -48,4 +48,7 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(
+            AuthStore(baseURL: APIConfiguration.baseURL)
+        )
 }

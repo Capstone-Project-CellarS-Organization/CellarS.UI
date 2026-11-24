@@ -45,6 +45,15 @@ struct BookDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
                 }
+                if auth.role == .reader {
+                    NavigationLink {
+                        SmartDiscoveryView(source: book)
+                    } label: {
+                        Label("Find similar books", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.bordered)
+                    .padding()
+                }
                 if isBusy {
                     ProgressView("Getting your book…")
                         .padding()

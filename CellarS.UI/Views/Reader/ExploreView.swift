@@ -53,6 +53,13 @@ struct ExploreView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     introduction
                     searchField
+                    
+                    NavigationLink {
+                        SmartDiscoveryView()
+                    } label: {
+                        Label("Search by meaning", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.bordered)
 
                     if libraryStore.isLoading && libraryStore.books.isEmpty {
                         ProgressView("Loading books...")
