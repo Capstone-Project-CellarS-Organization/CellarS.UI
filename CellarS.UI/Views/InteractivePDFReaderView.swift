@@ -83,8 +83,14 @@ struct InteractivePDFReaderView: View {
             fileURL: fileURL,
             pdfView: pdfView,
             onDocumentLoaded: {
+                configureProgressTracking()
                 restoreHighlights()
                 restoreReadingProgress()
+
+                // Record activity even when the user stays on the first page.
+                DispatchQueue.main.async {
+                    saveReadingProgress()
+                }
             }
         )
             .onAppear {

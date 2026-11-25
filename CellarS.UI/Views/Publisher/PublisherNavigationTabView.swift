@@ -13,9 +13,15 @@ struct PublisherNavigationTabView: View {
             Tab("Home", systemImage: "house") {
                 PublisherUploadView()
             }
+
             Tab("Books", systemImage: "books.vertical") {
                 PubllisherBooksRepositoryView()
             }
+
+            Tab("Analytics", systemImage: "chart.bar.xaxis") {
+                PublisherAnalyticsView()
+            }
+
             Tab("Profile", systemImage: "person") {
                 PublisherProfileView()
             }
@@ -25,4 +31,7 @@ struct PublisherNavigationTabView: View {
 
 #Preview {
     PublisherNavigationTabView()
+        .environmentObject(
+            AuthStore(baseURL: APIConfiguration.baseURL)
+        )
 }
