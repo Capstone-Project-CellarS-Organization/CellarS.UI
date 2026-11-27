@@ -15,13 +15,36 @@ struct RecommendationFeed: Decodable {
     let personalized: Bool
 }
 
+struct DismissedRecommendation: Decodable, Identifiable {
+    let bookId: Int
+    let title: String
+    let author: String
+    let coverImageUrl: String?
+
+    var id: Int { bookId }
+}
+
 @MainActor
 final class RecommendationStore: ObservableObject {
     @Published private(set) var feed: RecommendationFeed?
     @Published private(set) var isLoading = false
     @Published private(set) var dismissing: Set<Int> = []
+    @Published private(set) var restoring: Set<Int> = []
     @Published private(set) var errorMessage: String?
     @Published private(set) var dismissError: String?
+
+    @Published private(set) var dismissedBooks:
+        [DismissedRecommendation] = []
+
+    @Published private(set) var isLoadingDismissed = false
+    @Published private(set) var hasLoadedDismissed = false
+    @Published private(set) var dismissedListError: String?
+    @Published private(set) var lastDismissedBookID: Int?
+    @Published private(set) var actionNotice: String?
+
+    var isSaving: Bool {
+        !dismissing.isEmpty || !restoring.isEmpty
+    }
 
     private let baseURL: URL
     private let session: URLSession
@@ -29,7 +52,8 @@ final class RecommendationStore: ObservableObject {
     private var activeToken: String?
     private var context = UUID()
     private var latestLoad = UUID()
-    private var hidden: Set<Int> = []
+    private var latestDismissedLoad = UUID()
+    private var revision = 0
 
     init(
         baseURL: URL = APIConfiguration.baseURL,
@@ -39,19 +63,37 @@ final class RecommendationStore: ObservableObject {
         self.session = session
     }
 
+    private func useAccount(_ token: String?) {
+        guard activeToken != token else { return }
+
+        activeToken = token
+        context = UUID()
+        latestLoad = UUID()
+        latestDismissedLoad = UUID()
+        revision = 0
+
+        feed = nil
+        dismissedBooks = []
+        dismissing = []
+        restoring = []
+
+        isLoading = false
+        isLoadingDismissed = false
+        hasLoadedDismissed = false
+
+        errorMessage = nil
+        dismissError = nil
+        dismissedListError = nil
+        lastDismissedBookID = nil
+        actionNotice = nil
+    }
+
     func load(token: String?) async {
-        if activeToken != token {
-            activeToken = token
-            context = UUID()
-            feed = nil
-            hidden = []
-            dismissing = []
-            errorMessage = nil
-            dismissError = nil
-        }
+        useAccount(token)
 
         let requestID = UUID()
         latestLoad = requestID
+        let version = revision
 
         guard let token, !token.isEmpty else {
             isLoading = false
@@ -75,17 +117,20 @@ final class RecommendationStore: ObservableObject {
 
             try Task.checkCancellation()
 
-            guard latestLoad == requestID else { return }
+            guard latestLoad == requestID,
+                  version == revision else {
+                return
+            }
 
             feed = try JSONDecoder().decode(
                 RecommendationFeed.self,
                 from: data
             )
 
-            filterHidden()
             errorMessage = nil
         } catch {
             guard latestLoad == requestID,
+                  version == revision,
                   !cancelled(error) else {
                 return
             }
@@ -94,20 +139,102 @@ final class RecommendationStore: ObservableObject {
         }
     }
 
+    func loadDismissed(token: String?) async {
+        useAccount(token)
+
+        let requestID = UUID()
+        latestDismissedLoad = requestID
+        let version = revision
+
+        dismissedListError = nil
+
+        guard let token, !token.isEmpty else {
+            isLoadingDismissed = false
+            dismissedListError =
+                "Sign in to manage your recommendations."
+            return
+        }
+
+        isLoadingDismissed = true
+
+        defer {
+            if latestDismissedLoad == requestID {
+                isLoadingDismissed = false
+            }
+        }
+
+        do {
+            let data = try await request(
+                "recommendations/dismissed",
+                token: token
+            )
+
+            try Task.checkCancellation()
+
+            guard latestDismissedLoad == requestID,
+                  version == revision else {
+                return
+            }
+
+            dismissedBooks = try JSONDecoder().decode(
+                [DismissedRecommendation].self,
+                from: data
+            )
+
+            hasLoadedDismissed = true
+        } catch {
+            guard latestDismissedLoad == requestID,
+                  version == revision,
+                  !cancelled(error) else {
+                return
+            }
+
+            dismissedListError = error.localizedDescription
+        }
+    }
+
     func dismiss(_ bookID: Int, token: String?) async {
+        await change(
+            bookID,
+            dismiss: true,
+            token: token
+        )
+    }
+
+    func restore(_ bookID: Int, token: String?) async {
+        await change(
+            bookID,
+            dismiss: false,
+            token: token
+        )
+    }
+
+    private func change(
+        _ bookID: Int,
+        dismiss: Bool,
+        token: String?
+    ) async {
         guard let token,
               token == activeToken,
-              !dismissing.contains(bookID) else {
+              !isSaving else {
             return
         }
 
         let account = context
-        dismissing.insert(bookID)
+
+        if dismiss {
+            dismissing.insert(bookID)
+        } else {
+            restoring.insert(bookID)
+        }
+
         dismissError = nil
+        actionNotice = nil
 
         defer {
             if account == context {
                 dismissing.remove(bookID)
+                restoring.remove(bookID)
             }
         }
 
@@ -115,15 +242,50 @@ final class RecommendationStore: ObservableObject {
             _ = try await request(
                 "recommendations/\(bookID)/dismiss",
                 token: token,
-                method: "POST"
+                method: dismiss ? "POST" : "DELETE"
             )
 
             try Task.checkCancellation()
 
             guard account == context else { return }
 
-            hidden.insert(bookID)
-            filterHidden()
+            // Ignore older reads that started before this change.
+            revision += 1
+            latestDismissedLoad = UUID()
+            isLoadingDismissed = false
+
+            if dismiss {
+                feed?.recommended.removeAll {
+                    $0.id == bookID
+                }
+                feed?.popular.removeAll {
+                    $0.id == bookID
+                }
+                feed?.recent.removeAll {
+                    $0.id == bookID
+                }
+
+                lastDismissedBookID = bookID
+                dismissedBooks = []
+                hasLoadedDismissed = false
+            } else {
+                dismissedBooks.removeAll {
+                    $0.id == bookID
+                }
+
+                if lastDismissedBookID == bookID {
+                    lastDismissedBookID = nil
+                }
+
+                actionNotice =
+                    "Preference restored. The book can be recommended again when eligible."
+            }
+
+            await loadDismissed(token: token)
+
+            guard account == context else { return }
+
+            await load(token: token)
         } catch {
             guard account == context,
                   !cancelled(error) else {
@@ -131,14 +293,8 @@ final class RecommendationStore: ObservableObject {
             }
 
             dismissError =
-                "Could not save ‘Not interested’. \(error.localizedDescription)"
+                "Could not save your preference. \(error.localizedDescription)"
         }
-    }
-
-    private func filterHidden() {
-        feed?.recommended.removeAll { hidden.contains($0.id) }
-        feed?.popular.removeAll { hidden.contains($0.id) }
-        feed?.recent.removeAll { hidden.contains($0.id) }
     }
 
     private func cancelled(_ error: Error) -> Bool {
@@ -152,10 +308,15 @@ final class RecommendationStore: ObservableObject {
         token: String,
         method: String = "GET"
     ) async throws -> Data {
-        let parts = path.split(separator: "?", maxSplits: 1)
+        let parts = path.split(
+            separator: "?",
+            maxSplits: 1
+        )
 
         var url = URLComponents(
-            url: baseURL.appendingPathComponent(String(parts[0])),
+            url: baseURL.appendingPathComponent(
+                String(parts[0])
+            ),
             resolvingAgainstBaseURL: false
         )!
 
@@ -173,10 +334,13 @@ final class RecommendationStore: ObservableObject {
             forHTTPHeaderField: "Authorization"
         )
 
-        let (data, response) = try await session.data(for: request)
+        let (data, response) =
+            try await session.data(for: request)
 
         guard let http = response as? HTTPURLResponse else {
-            throw FeedError("The server returned an unexpected response.")
+            throw FeedError(
+                "The server returned an unexpected response."
+            )
         }
 
         guard (200..<300).contains(http.statusCode) else {

@@ -18,6 +18,7 @@ struct ExploreView: View {
     @StateObject private var recommendations = RecommendationStore()
     @State private var searchText = ""
     @State private var selectedGenre: String?
+    @State private var showingNotInterested = false
 
     private let accent = Color(red: 0.12, green: 0.70, blue: 0.64)
 
@@ -60,6 +61,8 @@ struct ExploreView: View {
                         Label("Search by meaning", systemImage: "sparkles")
                     }
                     .buttonStyle(.bordered)
+                    
+                    recommendationControls
 
                     if libraryStore.isLoading && libraryStore.books.isEmpty {
                         ProgressView("Loading books...")
@@ -89,6 +92,53 @@ struct ExploreView: View {
             }
             .task(id: auth.token) {
                 await loadExplore()
+            }
+        }
+        .sheet(isPresented: $showingNotInterested) {
+            DismissedRecommendationsView(store: recommendations)
+                .environmentObject(auth)
+        }
+    }
+    
+    private var recommendationControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                showingNotInterested = true
+            } label: {
+                Label(
+                    "Not interested books",
+                    systemImage: "line.3.horizontal.decrease.circle"
+                )
+            }
+
+            if let bookID = recommendations.lastDismissedBookID {
+                HStack {
+                    Text("Book marked not interested.")
+
+                    Spacer()
+
+                    Button("Undo") {
+                        Task {
+                            await recommendations.restore(
+                                bookID,
+                                token: auth.token
+                            )
+                        }
+                    }
+                    .disabled(recommendations.isSaving)
+                }
+            }
+
+            if let message = recommendations.actionNotice {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let error = recommendations.dismissError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
             }
         }
     }
@@ -170,12 +220,6 @@ struct ExploreView: View {
                 .buttonStyle(.bordered)
             }
 
-            if let error = recommendations.dismissError {
-                Text(error)
-                    .font(.subheadline)
-                    .foregroundStyle(.red)
-            }
-
             if let feed = recommendations.feed {
                 Text(
                     feed.personalized
@@ -222,9 +266,7 @@ struct ExploreView: View {
                             .font(.subheadline)
                             .frame(minHeight: 44)
                         }
-                        .disabled(
-                            recommendations.dismissing.contains(item.id)
-                        )
+                        .disabled(recommendations.isSaving)
                         .accessibilityLabel(
                             "Not interested in \(item.book.title)"
                         )
