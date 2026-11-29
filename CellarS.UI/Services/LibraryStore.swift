@@ -10,16 +10,31 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
 
-    private let baseURL = APIConfiguration.baseURL
-    private let session = URLSession.shared
+    private let baseURL: URL
+    private let session: URLSession
     private let cacheKeychainService = "com.cellars.ui.book-cache"
+    private let entitlementKeychainService = "com.cellars.ui.loan-entitlement"
+    private var lastServerTime: Date?
+    private var lastServerUptime: TimeInterval?
 
-    init() {
+    private struct OfflineEntitlement: Codable {
+        let dueAt: TimeInterval
+        let serverTime: TimeInterval
+        let uptimeAtSync: TimeInterval
+    }
+
+    init(session: URLSession = .shared, baseURL: URL = APIConfiguration.baseURL, prepareCache: Bool = true) {
+        self.session = session
+        self.baseURL = baseURL
+        guard prepareCache else { return }
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("CellarS.LoanDueAt.") {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         removeLegacyPlaintextCache()
         removeExpiredReadingFiles()
     }
 
-    func load(token: String?, includePersonalLibrary: Bool = true) async {
+    func load(token: String?, userID: String? = nil, includePersonalLibrary: Bool = true) async {
         guard let token, !token.isEmpty else {
             errorMessage = "Sign in to browse your library."
             return
@@ -32,7 +47,7 @@ final class LibraryStore: ObservableObject {
             books = try await request("books", token: token)
             if includePersonalLibrary {
                 library = try await request("reader/library", token: token)
-                saveLoanEntitlements(library, token: token)
+                if let userID { saveLoanEntitlements(library, userID: userID) }
             } else {
                 library = []
             }
@@ -42,12 +57,15 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func borrow(_ book: Book, token: String?) async {
+    func borrow(_ book: Book, dueAt: Date? = nil, token: String?, userID: String? = nil) async {
         do {
-            try await send("reader/library/\(book.id)", method: "POST", token: token)
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let query = dueAt.map { [URLQueryItem(name: "dueAt", value: formatter.string(from: $0))] } ?? []
+            try await send("reader/library/\(book.id)", method: "POST", token: token, queryItems: query)
             if let token {
                 library = try await request("reader/library", token: token)
-                saveLoanEntitlements(library, token: token)
+                if let userID { saveLoanEntitlements(library, userID: userID) }
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -59,9 +77,25 @@ final class LibraryStore: ObservableObject {
             try await send("reader/library/\(book.id)", method: "DELETE", token: token)
             library.removeAll { $0.id == book.id }
             if let userID { removeCachedContent(bookID: book.id, userID: userID) }
-            if let token { UserDefaults.standard.removeObject(forKey: loanEntitlementKey(bookID: book.id, token: token)) }
+            if let userID { deleteOfflineEntitlement(bookID: book.id, userID: userID) }
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    func extendLoan(bookID: Int, token: String?, userID: String? = nil) async -> Bool {
+        errorMessage = nil
+        do {
+            try await send("reader/library/\(bookID)/extend", method: "POST", token: token)
+            if let token {
+                library = try await request("reader/library", token: token)
+                if let userID { saveLoanEntitlements(library, userID: userID) }
+            }
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -69,25 +103,30 @@ final class LibraryStore: ObservableObject {
         guard let numericID = Int(userID), numericID > 0 else {
             throw LibraryError.message("The reader account could not be identified.")
         }
-        var dueDate: Date?
         if !assignedToClass {
             do {
                 let currentLoans: [Book] = try await request("reader/library", token: token)
                 library = currentLoans
-                saveLoanEntitlements(currentLoans, token: token)
-                dueDate = currentLoans.first(where: { $0.id == bookID })?.loanDueDate
+                saveLoanEntitlements(currentLoans, userID: userID)
+                guard currentLoans.contains(where: { $0.id == bookID && $0.loanDueDate != nil }) else {
+                    removeCachedContent(bookID: bookID, userID: userID)
+                    deleteOfflineEntitlement(bookID: bookID, userID: userID)
+                    throw LibraryError.message("This book is not currently on loan to your account.")
+                }
             } catch is URLError {
-                let timestamp = UserDefaults.standard.double(forKey: loanEntitlementKey(bookID: bookID, token: token))
-                dueDate = timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
+                guard remainingLoanSeconds(bookID: bookID, userID: userID) > 0 else {
+                    removeCachedContent(bookID: bookID, userID: userID)
+                    throw LibraryError.message("Connect to the internet to verify this loan, or renew it after reconnecting.")
+                }
             }
-            guard let dueDate, dueDate > Date() else {
+            guard remainingLoanSeconds(bookID: bookID, userID: userID) > 0 else {
                 removeCachedContent(bookID: bookID, userID: userID)
                 throw LibraryError.message("This loan has expired. Borrow the book again to continue reading.")
             }
         }
 
         let booksDirectory = cacheDirectory(userID: userID)
-        let readingDirectory = booksDirectory.appendingPathComponent("Reading", isDirectory: true)
+        let readingDirectory = temporaryReadingRoot().appendingPathComponent(userID, isDirectory: true)
         try FileManager.default.createDirectory(at: readingDirectory, withIntermediateDirectories: true)
 
         let protectedCopy = booksDirectory.appendingPathComponent("\(bookID).sealed")
@@ -144,7 +183,7 @@ final class LibraryStore: ObservableObject {
         }
         try encrypted.write(to: protectedCopy, options: .atomic)
         try? FileManager.default.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            [.protectionKey: FileProtectionType.complete],
             ofItemAtPath: protectedCopy.path
         )
         try writeReadingCopy(clearPDF, to: readingCopy)
@@ -176,7 +215,7 @@ final class LibraryStore: ObservableObject {
         let protectedCopy = booksDirectory.appendingPathComponent("\(bookID).sealed")
         try? FileManager.default.removeItem(at: protectedCopy)
 
-        let readingDirectory = booksDirectory.appendingPathComponent("Reading", isDirectory: true)
+        let readingDirectory = temporaryReadingRoot().appendingPathComponent(userID, isDirectory: true)
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: readingDirectory,
             includingPropertiesForKeys: nil
@@ -186,33 +225,99 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    private func saveLoanEntitlements(_ books: [Book], token: String) {
-        let defaults = UserDefaults.standard
-        let prefix = loanEntitlementPrefix(token: token)
-        let activeKeys = Set(books.compactMap { book -> String? in
-            guard let dueDate = book.loanDueDate else { return nil }
-            let key = loanEntitlementKey(bookID: book.id, token: token)
-            defaults.set(dueDate.timeIntervalSince1970, forKey: key)
-            return key
+    private func saveLoanEntitlements(_ books: [Book], userID: String) {
+        guard let serverTime = lastServerTime?.timeIntervalSince1970,
+              let uptime = lastServerUptime else { return }
+        let activeAccounts = Set(books.compactMap { book in
+            book.loanDueDate == nil ? nil : entitlementAccount(bookID: book.id, userID: userID)
         })
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) && !activeKeys.contains(key) {
-            defaults.removeObject(forKey: key)
+        let lookup: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: entitlementKeychainService,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var storedItems: CFTypeRef?
+        if SecItemCopyMatching(lookup as CFDictionary, &storedItems) == errSecSuccess,
+           let items = storedItems as? [[String: Any]] {
+            let prefix = "\(userID)-"
+            for item in items {
+                guard let account = item[kSecAttrAccount as String] as? String,
+                      account.hasPrefix(prefix), !activeAccounts.contains(account) else { continue }
+                deleteOfflineEntitlement(account: account)
+            }
+        }
+        for book in books {
+            guard let dueAt = book.loanDueDate?.timeIntervalSince1970 else { continue }
+            saveOfflineEntitlement(
+                OfflineEntitlement(dueAt: dueAt, serverTime: serverTime, uptimeAtSync: uptime),
+                bookID: book.id,
+                userID: userID
+            )
         }
     }
 
-    private func loanEntitlementPrefix(token: String) -> String {
-        let digest = SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
-        return "CellarS.LoanDueAt.\(digest)."
+    func remainingLoanSeconds(bookID: Int, userID: String) -> TimeInterval {
+        guard let entitlement = loadOfflineEntitlement(bookID: bookID, userID: userID),
+              let trustedNow = trustedTime(for: entitlement) else { return 0 }
+        return max(0, entitlement.dueAt - trustedNow)
     }
 
-    private func loanEntitlementKey(bookID: Int, token: String) -> String {
-        loanEntitlementPrefix(token: token) + String(bookID)
+    private func trustedTime(for entitlement: OfflineEntitlement) -> TimeInterval? {
+        let nowUptime = ProcessInfo.processInfo.systemUptime
+        guard nowUptime >= entitlement.uptimeAtSync else { return nil }
+        return entitlement.serverTime + nowUptime - entitlement.uptimeAtSync
+    }
+
+    private func entitlementAccount(bookID: Int, userID: String) -> String {
+        "\(userID)-\(bookID)"
+    }
+
+    private func loadOfflineEntitlement(bookID: Int, userID: String) -> OfflineEntitlement? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: entitlementKeychainService,
+            kSecAttrAccount as String: entitlementAccount(bookID: bookID, userID: userID),
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return try? JSONDecoder().decode(OfflineEntitlement.self, from: data)
+    }
+
+    private func saveOfflineEntitlement(_ entitlement: OfflineEntitlement, bookID: Int, userID: String) {
+        guard let data = try? JSONEncoder().encode(entitlement) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: entitlementKeychainService,
+            kSecAttrAccount as String: entitlementAccount(bookID: bookID, userID: userID)
+        ]
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update == errSecItemNotFound {
+            var add = query
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            add[kSecValueData as String] = data
+            SecItemAdd(add as CFDictionary, nil)
+        }
+    }
+
+    private func deleteOfflineEntitlement(bookID: Int, userID: String) {
+        deleteOfflineEntitlement(account: entitlementAccount(bookID: bookID, userID: userID))
+    }
+
+    private func deleteOfflineEntitlement(account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: entitlementKeychainService,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 
     func removeReadingCopy(at url: URL) {
-        let readingDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CellarSBooks/Reading", isDirectory: true)
-        guard url.standardizedFileURL.path.hasPrefix(readingDirectory.standardizedFileURL.path + "/") else {
+        guard url.standardizedFileURL.path.hasPrefix(temporaryReadingRoot().standardizedFileURL.path + "/") else {
             return
         }
         try? FileManager.default.removeItem(at: url)
@@ -236,12 +341,19 @@ final class LibraryStore: ObservableObject {
             throw LibraryError.message("The protected book cache could not be opened.")
         }
 
-        let keyData = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) })
+        var keyData = Data(count: 32)
+        let randomStatus = keyData.withUnsafeMutableBytes { bytes in
+            guard let address = bytes.baseAddress else { return errSecParam }
+            return SecRandomCopyBytes(kSecRandomDefault, bytes.count, address)
+        }
+        guard randomStatus == errSecSuccess else {
+            throw LibraryError.message("The protected book cache key could not be generated.")
+        }
         let addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: cacheKeychainService,
             kSecAttrAccount as String: "aes-256-key-\(userID)",
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             kSecValueData as String: keyData
         ]
         let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
@@ -257,7 +369,7 @@ final class LibraryStore: ObservableObject {
     private func writeReadingCopy(_ data: Data, to url: URL) throws {
         try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            [.protectionKey: FileProtectionType.complete],
             ofItemAtPath: url.path
         )
     }
@@ -272,9 +384,6 @@ final class LibraryStore: ObservableObject {
         for file in files where file.pathExtension.lowercased() == "pdf" {
             try? FileManager.default.removeItem(at: file)
         }
-        for file in files where file.pathExtension.lowercased() == "sealed" {
-            try? FileManager.default.removeItem(at: file)
-        }
         let oldKey: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: cacheKeychainService,
@@ -284,31 +393,43 @@ final class LibraryStore: ObservableObject {
     }
 
     private func cacheDirectory(userID: String) -> URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CellarSBooks", isDirectory: true)
             .appendingPathComponent(userID, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        var protectedDirectory = directory
+        try? protectedDirectory.setResourceValues(resourceValues)
+        let oldDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CellarSBooks", isDirectory: true)
+            .appendingPathComponent(userID, isDirectory: true)
+        if let oldFiles = try? FileManager.default.contentsOfDirectory(at: oldDirectory, includingPropertiesForKeys: nil) {
+            for file in oldFiles where file.pathExtension.lowercased() == "sealed" {
+                let destination = directory.appendingPathComponent(file.lastPathComponent)
+                if !FileManager.default.fileExists(atPath: destination.path) {
+                    try? FileManager.default.moveItem(at: file, to: destination)
+                }
+            }
+        }
+        return directory
+    }
+
+    private func temporaryReadingRoot() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("CellarSBooks/Reading", isDirectory: true)
     }
 
     private func removeExpiredReadingFiles() {
-        let booksDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CellarSBooks", isDirectory: true)
-        guard let directories = try? FileManager.default.contentsOfDirectory(
-            at: booksDirectory, includingPropertiesForKeys: nil
-        ) else { return }
-        let expiration = Date().addingTimeInterval(-60 * 60)
-        for directory in directories {
-            guard directory.lastPathComponent == "Reading" || Int(directory.lastPathComponent) != nil else { continue }
-            let readingDirectory = directory.lastPathComponent == "Reading"
-                ? directory : directory.appendingPathComponent("Reading", isDirectory: true)
-            guard let files = try? FileManager.default.contentsOfDirectory(
-                at: readingDirectory, includingPropertiesForKeys: [.contentModificationDateKey]
-            ) else { continue }
-            for file in files where file.pathExtension.lowercased() == "pdf" {
-                let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                    ?? .distantPast
-                if changed < expiration {
-                    try? FileManager.default.removeItem(at: file)
-                }
+        let roots = [
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("CellarSBooks", isDirectory: true),
+            temporaryReadingRoot()
+        ]
+        for root in roots {
+            guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
+            for case let file as URL in files where file.pathExtension.lowercased() == "pdf" {
+                try? FileManager.default.removeItem(at: file)
             }
         }
     }
@@ -319,16 +440,47 @@ final class LibraryStore: ObservableObject {
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
         let (data, response) = try await session.data(for: request)
+        captureServerTime(from: response)
         try check(response, data: data)
         return try JSONDecoder().decode(Response.self, from: data)
     }
 
-    private func send(_ path: String, method: String, token: String?) async throws {
+    private func captureServerTime(from response: URLResponse) {
+        TrustedClock.synchronize(from: response)
+        guard let http = response as? HTTPURLResponse else { return }
+        if let millis = http.value(forHTTPHeaderField: "X-Server-Time-Unix-Ms").flatMap(Double.init), millis.isFinite {
+            lastServerTime = Date(timeIntervalSince1970: millis / 1000)
+            lastServerUptime = ProcessInfo.processInfo.systemUptime
+            return
+        }
+        let value = http.value(forHTTPHeaderField: "X-CellarS-Server-Time-Utc")
+            ?? http.value(forHTTPHeaderField: "Date")
+        guard let value else { return }
+        let fractionalISO = ISO8601DateFormatter()
+        fractionalISO.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let standardISO = ISO8601DateFormatter()
+        let parsed = fractionalISO.date(from: value)
+            ?? standardISO.date(from: value)
+            ?? Self.httpDateFormatter.date(from: value)
+        guard let parsed else { return }
+        lastServerTime = parsed
+        lastServerUptime = ProcessInfo.processInfo.systemUptime
+    }
+
+    private static let httpDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+        return formatter
+    }()
+
+    private func send(_ path: String, method: String, token: String?, queryItems: [URLQueryItem] = []) async throws {
         guard let token, !token.isEmpty else {
             throw LibraryError.message("Sign in to manage your library.")
         }
 
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        var request = URLRequest(url: baseURL.appendingPathComponent(path).appending(queryItems: queryItems))
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 

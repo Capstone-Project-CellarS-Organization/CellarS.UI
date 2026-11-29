@@ -8,156 +8,107 @@
 import SwiftUI
 
 struct ExploreView: View {
+    @EnvironmentObject private var auth: AuthStore
+    @State private var query = ""
+    @State private var mode = "personalized"
+    @State private var books: [Book] = []
+    @State private var notice: String?
+    @State private var error: String?
+    @State private var isLoading = false
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color(hex: 0xB7F9F5)
-                    .edgesIgnoringSafeArea(.top)
-                
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        // Top 3 Books Section
-                        VStack(alignment: .leading, spacing: 15) {
-                            SectionHeader(icon: "medal", title: "Top 3 Books")
-                            
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 15) {
-                                    BookCategoryView(
-                                        category: "Health, Fitness & Dieting",
-                                        books: [
-                                            "Atomic Habits: An Easy & ...",
-                                            "The Psychology of Money...",
-                                            "The Body Keeps the Score..."
-                                        ]
-                                    )
-                                    
-                                    BookCategoryView(
-                                        category: "Religion and Spirituality",
-                                        books: [
-                                            "The Clear Quran Series ...",
-                                            "Happy Easter, Little Critter...",
-                                            "The House of My Mother ..."
-                                        ]
-                                    )
-                                }
-                                .padding(.horizontal)
-                            }
-                        }
-                        .padding(.horizontal)
-                        
-                        // You May Also Like Section
-                        /*
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionHeader(icon: "hand.thumbsup.fill", title: "You may also like")
-                            
-                            Divider()
-                            
-                            VStack(spacing: 15) {
-                                BookCardView(
-                                    imageName: "THSIY",
-                                    title: "The Holy Spirit in You",
-                                    author: "Derek Prince",
-                                    intro: "Derek Prince clearly explains the nature and ways of the Holy Spirit and how He works in the lives of Christians..."
-                                )
-                                
-                                BookCardView(
-                                    imageName: "TSED",
-                                    title: "They Shall Expel Demons",
-                                    author: "Derek Prince",
-                                    intro: "What are demons? How do demons gain entry into people’s lives? Do Christians need deliverance from demons?..."
-                                )
-                            }
-                        }
-                        .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
-                        .padding(.horizontal)
-                         */
+            List {
+                Section("What are you in the mood for?") {
+                    TextField("Try cozy, adventurous, funny, or thoughtful", text: $query)
+                        .textInputAutocapitalization(.never)
+                    Button {
+                        Task { await loadBooks() }
+                    } label: {
+                        if isLoading { ProgressView("Finding books…") }
+                        else { Label("Find books", systemImage: "sparkles") }
                     }
-                    .padding(.vertical)
+                    .disabled(isLoading || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Section("Explore another way") {
+                    Picker("Explore", selection: $mode) {
+                        Text("For you").tag("personalized")
+                        Text("Broaden my taste").tag("broaden")
+                        Text("Learn something").tag("learning")
+                    }
+                    Button("Show books") { Task { await loadBooks() } }
+                        .disabled(isLoading)
+                }
+                if let notice { Section { Text(notice).foregroundStyle(.secondary) } }
+                if let error { Section { Text(error).foregroundStyle(.red) } }
+                Section("Books") {
+                    if isLoading && books.isEmpty {
+                        ProgressView("Loading…")
+                    } else if books.isEmpty {
+                        ContentUnavailableView("No matches yet", systemImage: "books.vertical", description: Text("Try another mood or choose a discovery mode."))
+                    } else {
+                        ForEach(books) { book in
+                            NavigationLink {
+                                BookDetailView(book: book)
+                            } label: {
+                                BookListItem(book: book)
+                            }
+                        }
+                    }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color(hex: 0xB7F9F5))
+            .navigationTitle("Explore")
+            .task { await loadBooks() }
         }
     }
-}
 
-// Section Header
-struct SectionHeader: View {
-    let icon: String
-    let title: String
-    
-    var body: some View {
-        HStack {
-            Image(systemName: icon)
-                .foregroundColor(.blue)
-            Text(title)
-                .font(.title2)
-                .fontWeight(.bold)
+    @MainActor
+    private func loadBooks() async {
+        guard let token = auth.token else { error = "Sign in to personalize discovery."; return }
+        isLoading = true
+        error = nil
+        notice = nil
+        defer { isLoading = false }
+
+        let hasMood = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let path = hasMood ? "discovery/themes" : "readers/me/discovery"
+        guard var components = URLComponents(url: APIConfiguration.baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
+            error = "The discovery request could not be created."
+            return
         }
-    }
-}
+        components.queryItems = [URLQueryItem(name: hasMood ? "query" : "mode", value: hasMood ? query.trimmingCharacters(in: .whitespacesAndNewlines) : mode)]
+        guard let url = components.url else { error = "The discovery request could not be created."; return }
 
-// Book Category View
-struct BookCategoryView: View {
-    let category: String
-    let books: [String]
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(category)
-                .font(.headline)
-                .foregroundColor(.primary)
-            
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(books, id: \.self) { book in
-                    Text(book)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw AuthError.invalidResponse }
+            guard (200...299).contains(http.statusCode) else {
+                throw AuthError.server((try? JSONDecoder().decode(DiscoveryError.self, from: data).error)
+                    ?? "Discovery failed (\(http.statusCode)).")
             }
-        }
-        .padding()
-        .background(Color.white)
-        .cornerRadius(10)
-        .shadow(radius: 4)
-    }
-}
-
-// Book Card View
-/*
-struct BookCardView: View {
-    let imageName: String
-    let title: String
-    let author: String
-    let intro: String
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(imageName)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 100, height: 150)
-                .shadow(radius: 5)
-            
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.headline)
-                
-                Text("Author: \(author)")
-                    .font(.caption)
-                    .foregroundColor(.gray)
-                
-                Text(intro)
-                    .font(.caption)
-                    .lineLimit(3)
-                    .foregroundColor(.secondary)
+            if hasMood {
+                let result = try JSONDecoder().decode(BookDiscoveryResponse.self, from: data)
+                books = result.books
+                notice = result.notice
+            } else {
+                books = try JSONDecoder().decode([Book].self, from: data)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } catch {
+            self.error = error.localizedDescription
+            books = []
         }
     }
 }
- */
 
-#Preview {
-    ExploreView()
+private struct BookDiscoveryResponse: Decodable {
+    let books: [Book]
+    let notice: String?
+}
+
+private struct DiscoveryError: Decodable {
+    let error: String
 }

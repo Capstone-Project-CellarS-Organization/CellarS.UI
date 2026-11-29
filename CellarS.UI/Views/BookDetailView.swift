@@ -8,6 +8,9 @@ struct BookDetailView: View {
     @State private var alertMessage: String?
     @State private var showingReader = false
 
+    @State private var borrowServerTime: Date?
+    @State private var showBorrowSheet = false
+
     let book: Book
     var isAssigned = false
 
@@ -45,6 +48,21 @@ struct BookDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
                 }
+                if auth.role == .reader,
+                   let loan = libraryStore.library.first(where: { $0.id == book.id }),
+                   (loan.loanRenewalCount ?? 0) == 0 {
+                    Button("Extend loan") {
+                        Task {
+                            if await libraryStore.extendLoan(bookID: book.id, token: auth.token, userID: auth.userID) {
+                                alertMessage = "Your loan has been extended. The new due date is shown in your library."
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .padding(.horizontal)
+                    .disabled(isBusy)
+                }
                 if isBusy {
                     ProgressView("Getting your book…")
                         .padding()
@@ -59,8 +77,18 @@ struct BookDetailView: View {
                         fileURL: readerURL,
                         title: book.title,
                         watermark: auth.email ?? "",
-                        expiresAt: libraryStore.library.first(where: { $0.id == book.id })?.loanDueDate
+                        expiresIn: auth.role == .reader ? libraryStore.remainingLoanSeconds(bookID: book.id, userID: auth.userID ?? "") : nil,
+                        bookID: book.id,
+                        userID: auth.userID ?? "",
+                        token: auth.token ?? ""
                     )
+                }
+            }
+        }
+        .sheet(isPresented: $showBorrowSheet) {
+            if let borrowServerTime {
+                BorrowTimeframeSheet(bookTitle: book.title, serverNow: borrowServerTime) { dueAt in
+                    Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token, userID: auth.userID) }
                 }
             }
         }
@@ -73,8 +101,8 @@ struct BookDetailView: View {
             Text(alertMessage ?? "")
         }
         .task {
-                    guard auth.role == .reader else { return }
-            await libraryStore.load(token: auth.token)
+            guard auth.role == .reader else { return }
+            await libraryStore.load(token: auth.token, userID: auth.userID)
         }
         .onChange(of: libraryStore.errorMessage) { _, message in
             if let message { alertMessage = message }
@@ -86,7 +114,12 @@ struct BookDetailView: View {
     }
 
     private func addToLibrary() {
-        Task { await libraryStore.borrow(book, token: auth.token) }
+        guard let serverNow = TrustedClock.now() else {
+            alertMessage = "Connect to CellarS to verify the return time."
+            return
+        }
+        borrowServerTime = serverNow
+        showBorrowSheet = true
     }
 
     private func openBook() {
@@ -130,7 +163,7 @@ struct BookDetailView: View {
             )
         } catch {
             if error.localizedDescription.contains("expired") {
-                await libraryStore.load(token: token)
+                await libraryStore.load(token: token, userID: userID)
             }
             alertMessage = error.localizedDescription
         }
@@ -140,4 +173,61 @@ struct BookDetailView: View {
 #Preview {
     BookDetailView(book: sampleBooks[0])
         .environmentObject(AuthStore())
+}
+
+struct BorrowTimeframeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var dueAt: Date
+
+    let bookTitle: String
+    let onBorrow: (Date) -> Void
+
+    init(bookTitle: String, serverNow: Date, onBorrow: @escaping (Date) -> Void) {
+        self.bookTitle = bookTitle
+        self.serverNow = serverNow
+        self.onBorrow = onBorrow
+        _dueAt = State(initialValue: serverNow.addingTimeInterval(14 * 86_400))
+    }
+
+    let serverNow: Date
+    private var earliestReturn: Date { serverNow.addingTimeInterval(5 * 60) }
+    private var latestReturn: Date { serverNow.addingTimeInterval(89 * 86_400) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Borrow \(bookTitle)") {
+                    Text("Your loan starts when you confirm. Choose when access should end.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("The return time must be within 90 days.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    DatePicker(
+                        "Return by",
+                        selection: $dueAt,
+                        in: earliestReturn...latestReturn,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    Text("Access ends at \(dueAt.formatted(date: .long, time: .shortened)). You can read offline in CellarS until then.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section {
+                    Button("Borrow until \(dueAt.formatted(date: .abbreviated, time: .shortened))") {
+                        onBorrow(dueAt)
+                        dismiss()
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .navigationTitle("Loan timeframe")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
 }

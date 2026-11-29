@@ -1,10 +1,13 @@
 import SwiftUI
 
 struct BrowseBooksView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var libraryStore = LibraryStore()
     @State private var query = ""
     @State private var scope: Scope = .all
+    @State private var bookToBorrow: Book?
+    @State private var borrowServerTime: Date?
 
     enum Scope: String, CaseIterable, Identifiable {
         case all = "All Books"
@@ -32,7 +35,7 @@ struct BrowseBooksView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0xB7F9F5).ignoresSafeArea()
+                (colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)).ignoresSafeArea()
 
                 VStack(spacing: 10) {
                     if auth.role == .reader {
@@ -42,11 +45,16 @@ struct BrowseBooksView: View {
                             }
                         }
                         .pickerStyle(.segmented)
+                        .colorScheme(colorScheme)
                         .padding(.horizontal)
                     }
 
                     TextField("Search books, authors, genres", text: $query)
-                        .textFieldStyle(.roundedBorder)
+                        .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .background(colorScheme == .dark ? Color(white: 0.14) : Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.horizontal)
 
                     if libraryStore.isLoading && data.isEmpty {
@@ -65,10 +73,11 @@ struct BrowseBooksView: View {
                             } label: {
                                 BookListItem(book: book)
                             }
+                            .listRowBackground(colorScheme == .dark ? Color(white: 0.10) : Color.white)
                             .swipeActions(edge: .trailing) {
                                 if auth.role == .reader && scope == .all {
                                     Button {
-                                        Task { await libraryStore.borrow(book, token: auth.token) }
+                                        prepareBorrow(book)
                                     } label: {
                                         Label("Borrow", systemImage: "book.closed")
                                     }
@@ -84,12 +93,21 @@ struct BrowseBooksView: View {
                         }
                         .listStyle(.plain)
                         .scrollContentBackground(.hidden)
-                        .refreshable { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
+                        .refreshable { await libraryStore.load(token: auth.token, userID: auth.userID, includePersonalLibrary: auth.role == .reader) }
                     }
                 }
                 .navigationTitle("Browse")
+                .foregroundStyle(colorScheme == .dark ? .white : .black)
             }
-            .task { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
+            .onAppear {
+                Task {
+                    await libraryStore.load(
+                        token: auth.token,
+                        userID: auth.userID,
+                        includePersonalLibrary: auth.role == .reader
+                    )
+                }
+            }
             .alert("Library", isPresented: Binding(
                 get: { libraryStore.errorMessage != nil },
                 set: { if !$0 { libraryStore.errorMessage = nil } }
@@ -98,11 +116,22 @@ struct BrowseBooksView: View {
             } message: {
                 Text(libraryStore.errorMessage ?? "")
             }
+            .sheet(item: $bookToBorrow) { book in
+                if let borrowServerTime {
+                    BorrowTimeframeSheet(bookTitle: book.title, serverNow: borrowServerTime) { dueAt in
+                        Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token, userID: auth.userID) }
+                    }
+                }
+            }
         }
     }
-}
 
-#Preview {
-    BrowseBooksView()
-        .environmentObject(AuthStore())
+    private func prepareBorrow(_ book: Book) {
+        guard let serverNow = TrustedClock.now() else {
+            libraryStore.errorMessage = "Connect to CellarS to verify the server time before borrowing this book."
+            return
+        }
+        borrowServerTime = serverNow
+        bookToBorrow = book
+    }
 }

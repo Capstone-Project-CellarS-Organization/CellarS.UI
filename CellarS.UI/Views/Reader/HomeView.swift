@@ -13,6 +13,9 @@ struct HomeView: View {
     @State private var searchText: String = ""
     @State private var currentIndex: Int = 0
 
+    @State private var bookToBorrow: Book?
+    @State private var borrowServerTime: Date?
+
     private var visibleBooks: [Book] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return libraryStore.books }
@@ -60,7 +63,7 @@ struct HomeView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            Task { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
+                            Task { await libraryStore.load(token: auth.token, userID: auth.userID, includePersonalLibrary: auth.role == .reader) }
                         } label: {
                             Image(systemName: "arrow.clockwise")
                         }
@@ -68,7 +71,14 @@ struct HomeView: View {
                     }
                 }
             }
-            .task { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
+            .task { await libraryStore.load(token: auth.token, userID: auth.userID, includePersonalLibrary: auth.role == .reader) }
+            .sheet(item: $bookToBorrow) { book in
+                if let borrowServerTime {
+                    BorrowTimeframeSheet(bookTitle: book.title, serverNow: borrowServerTime) { dueAt in
+                        Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token, userID: auth.userID) }
+                    }
+                }
+            }
             .alert("Library", isPresented: Binding(
                 get: { libraryStore.errorMessage != nil },
                 set: { if !$0 { libraryStore.errorMessage = nil } }
@@ -81,6 +91,15 @@ struct HomeView: View {
         }
     }
     
+    private func prepareBorrow(_ book: Book) {
+        guard let serverNow = TrustedClock.now() else {
+            libraryStore.errorMessage = "Connect to CellarS to verify the server time before borrowing this book."
+            return
+        }
+        borrowServerTime = serverNow
+        bookToBorrow = book
+    }
+
     // MARK: - Subviews
     
     @ViewBuilder
@@ -95,7 +114,7 @@ struct HomeView: View {
                         currentIndex: $currentIndex,
                         isReader: auth.role == .reader,
                         isInLibrary: libraryStore.library.contains { $0.id == book.id },
-                        onAddToLibrary: { Task { await libraryStore.borrow(book, token: auth.token) } }
+                        onAddToLibrary: { prepareBorrow(book) }
                     )
                 }
             }

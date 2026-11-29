@@ -14,6 +14,9 @@ struct ContentView: View {
     var body: some View {
         Group {
             if auth.isAuthenticated {
+                if auth.role == .reader && auth.isViewingPublisherWorkspace {
+                    PublisherNavigationTabView()
+                } else {
                 switch auth.role {
                 case .reader:
                     ReaderNavigationTabView()
@@ -31,11 +34,15 @@ struct ContentView: View {
                 case .admin:
                     AdminNavigationTabView()
                 }
+                }
             } else {
                 AuthContainerView()
             }
         }
         .environmentObject(auth)
+        .task(id: auth.userID) {
+            if auth.userID != nil { await auth.loadPublisherProfile() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task {

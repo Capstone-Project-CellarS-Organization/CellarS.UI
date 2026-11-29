@@ -19,13 +19,14 @@ struct Book: Identifiable, Codable, Hashable {
     let status: String
     let publisherName: String
     let publishedAt: String?
-    let rightsType: String? = nil
-    let licenseName: String? = nil
-    let rightsEvidenceUrl: String? = nil
-    let rightsHolderName: String? = nil
-    let loanBorrowedAt: String? = nil
-    let loanDueAt: String? = nil
-    let loanStatus: String? = nil
+    var rightsType: String? = nil
+    var licenseName: String? = nil
+    var rightsEvidenceUrl: String? = nil
+    var rightsHolderName: String? = nil
+    var loanBorrowedAt: String? = nil
+    var loanDueAt: String? = nil
+    var loanStatus: String? = nil
+    var loanRenewalCount: Int? = nil
     
     enum CodingKeys: String, CodingKey {
         case id = "bookId"
@@ -45,6 +46,7 @@ struct Book: Identifiable, Codable, Hashable {
         case loanBorrowedAt
         case loanDueAt
         case loanStatus
+        case loanRenewalCount
     }
 
     var loanDueDate: Date? {
