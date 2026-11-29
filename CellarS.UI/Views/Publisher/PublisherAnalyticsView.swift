@@ -58,7 +58,7 @@ struct PublisherAnalyticsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            List {
                 VStack(alignment: .leading, spacing: 24) {
                     if isLoading {
                         ProgressView("Updating analytics…")
@@ -85,7 +85,13 @@ struct PublisherAnalyticsView: View {
                 )
                 .padding(20)
                 .padding(.bottom, 30)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollBounceBehavior(.always, axes: .vertical)
             .background(
                 Color(uiColor: .systemGroupedBackground)
             )
@@ -129,7 +135,7 @@ struct PublisherAnalyticsView: View {
 
         if let updatedAt {
             Text(
-                "Updated \(updatedAt.formatted(date: .omitted, time: .shortened))"
+                "Updated \(updatedAt.formatted(date: .omitted, time: .standard))"
             )
             .font(.caption)
             .foregroundStyle(.secondary)
