@@ -19,9 +19,7 @@ struct HorizontalBooksSectionView: View {
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(images.indices, id: \.self) { index in
-                        Image(images[index])
-                            .resizable()
-                            .scaledToFit()
+                        BookCoverView(source: images[index])
                             .clipShape(Rectangle())
                             .shadow(radius: 5, x: 5, y: 5)
                             .frame(width: 100, height: 150)
