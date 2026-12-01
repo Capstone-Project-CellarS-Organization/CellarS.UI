@@ -78,6 +78,16 @@ private struct ErrorResponse: Decodable {
     let code: String?
 }
 
+private struct PublisherProfileStatus: Decodable {
+    let isPublisher: Bool
+    let profile: PublisherProfileDetails?
+}
+
+private struct PublisherProfileDetails: Codable {
+    let companyName: String?
+    let websiteUrl: String?
+}
+
 @MainActor
 final class AuthStore: ObservableObject {
     @Published private(set) var isAuthenticated = false
@@ -96,6 +106,10 @@ final class AuthStore: ObservableObject {
     }
     @Published private(set) var isSavingFontPreference = false
     @Published private(set) var fontPreferenceError: String?
+    @Published private(set) var isPublisherProfile = false
+    @Published private(set) var publisherCompanyName = ""
+    @Published private(set) var publisherWebsiteURL = ""
+    @Published private(set) var isViewingPublisherWorkspace = false
 
     private let baseURL: URL
     private let session: URLSession
@@ -227,6 +241,96 @@ final class AuthStore: ObservableObject {
         try acceptSession(response)
     }
 
+    func requestPasswordReset(email: String) async throws -> String {
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !email.isEmpty else {
+            throw AuthError.server("Enter the email address for your account.")
+        }
+        guard !isBusy else {
+            throw AuthError.server("Please wait for the current request to finish.")
+        }
+        isBusy = true
+        defer { isBusy = false }
+
+        struct Body: Encodable { let email: String }
+        let response: MessageResponse = try await send(
+            "auth/request-password-reset",
+            body: Body(email: email)
+        )
+        return response.message
+    }
+
+    func loginWithGoogle(idToken: String, nonce: String, agreed: Bool) async throws {
+        guard !isBusy else {
+            throw AuthError.server("Please wait for the current request to finish.")
+        }
+        isBusy = true
+        defer { isBusy = false }
+
+        struct Body: Encodable {
+            let idToken: String
+            let agreed: Bool
+            let nonce: String
+        }
+        let response: LoginResponse = try await send(
+            "auth/google",
+            body: Body(idToken: idToken, agreed: agreed, nonce: nonce)
+        )
+        try acceptSession(response)
+    }
+
+    func loadPublisherProfile() async {
+        guard isAuthenticated, let token else { return }
+        var request = URLRequest(url: baseURL.appendingPathComponent("publisher/me"))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        do {
+            let (data, response) = try await session.data(for: request)
+            TrustedClock.synchronize(from: response)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return }
+            let status = try JSONDecoder().decode(PublisherProfileStatus.self, from: data)
+            isPublisherProfile = status.isPublisher
+            publisherCompanyName = status.profile?.companyName ?? ""
+            publisherWebsiteURL = status.profile?.websiteUrl ?? ""
+        } catch {
+            return
+        }
+    }
+
+    func savePublisherProfile(companyName: String, websiteURL: String) async throws {
+        guard let token else { throw AuthError.server("Sign in again to save your publisher profile.") }
+        struct Payload: Encodable { let companyName: String; let websiteUrl: String? }
+        var request = URLRequest(url: baseURL.appendingPathComponent("publisher/me"))
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONEncoder().encode(Payload(
+            companyName: companyName.trimmingCharacters(in: .whitespacesAndNewlines),
+            websiteUrl: websiteURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? nil : websiteURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        ))
+        let (data, response) = try await session.data(for: request)
+        TrustedClock.synchronize(from: response)
+        guard let http = response as? HTTPURLResponse else { throw AuthError.invalidResponse }
+        guard (200...299).contains(http.statusCode) else {
+            throw AuthError.server((try? JSONDecoder().decode(ErrorResponse.self, from: data).error)
+                ?? "Your publisher profile could not be saved.")
+        }
+        let status = try JSONDecoder().decode(PublisherProfileStatus.self, from: data)
+        isPublisherProfile = status.isPublisher
+        publisherCompanyName = status.profile?.companyName ?? ""
+        publisherWebsiteURL = status.profile?.websiteUrl ?? ""
+    }
+
+    func openPublisherWorkspace() {
+        guard isPublisherProfile else { return }
+        isViewingPublisherWorkspace = true
+    }
+
+    func openReaderWorkspace() {
+        isViewingPublisherWorkspace = false
+    }
+
     func resendVerification() async throws {
         guard !isBusy, let verificationEmail else {
             return
@@ -274,6 +378,7 @@ final class AuthStore: ObservableObject {
 
         do {
             let (data, response) = try await session.data(for: request)
+            TrustedClock.synchronize(from: response)
 
             guard
                 current == generation,
@@ -338,6 +443,7 @@ final class AuthStore: ObservableObject {
         request.httpBody = try JSONEncoder().encode(body)
 
         let (data, response) = try await session.data(for: request)
+        TrustedClock.synchronize(from: response)
 
         guard requestGeneration == generation else {
             throw CancellationError()
@@ -550,6 +656,10 @@ final class AuthStore: ObservableObject {
         userID = nil
         name = nil
         role = .reader
+        isPublisherProfile = false
+        publisherCompanyName = ""
+        publisherWebsiteURL = ""
+        isViewingPublisherWorkspace = false
 
         isAuthenticated = false
 

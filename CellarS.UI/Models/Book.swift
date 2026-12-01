@@ -26,6 +26,7 @@ struct Book: Identifiable, Codable, Hashable {
     var loanBorrowedAt: String? = nil
     var loanDueAt: String? = nil
     var loanStatus: String? = nil
+    var loanRenewalCount: Int? = nil
     
     enum CodingKeys: String, CodingKey {
         case id = "bookId"
@@ -45,6 +46,7 @@ struct Book: Identifiable, Codable, Hashable {
         case loanBorrowedAt
         case loanDueAt
         case loanStatus
+        case loanRenewalCount
     }
 
     var loanDueDate: Date? {

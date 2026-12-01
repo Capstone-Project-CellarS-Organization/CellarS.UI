@@ -30,6 +30,26 @@ struct ProfileView: View {
                             .padding(.top, 10)
                             .padding(.leading, 20)
 
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Publishing")
+                                .font(.headline)
+                            NavigationLink {
+                                PublisherProfileView()
+                            } label: {
+                                Label(auth.isPublisherProfile ? "Publisher profile" : "Become a publisher", systemImage: "building.2")
+                            }
+                            if auth.isPublisherProfile {
+                                Button {
+                                    auth.openPublisherWorkspace()
+                                } label: {
+                                    Label("Open publisher workspace", systemImage: "arrow.right.circle")
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        
                         HorizontalBooksSectionView(
                             title: "My Book",
                             images: myBook.map(\.coverImageUrl)

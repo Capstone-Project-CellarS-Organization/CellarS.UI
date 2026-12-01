@@ -37,6 +37,13 @@ struct SettingsView: View {
     private var cardBackground: Color { isDark ? Color(red: 0.15, green: 0.15, blue: 0.15) : .white }
     private var primaryText: Color { isDark ? .white : .black }
 
+    
+    @State private var preferredGenres = ""
+    @State private var isLoadingGenres = false
+    @State private var isSavingGenres = false
+    @State private var genresMessage: String?
+    @State private var genresError: String?
+    
     var body: some View {
         ZStack {
             pageBackground
@@ -57,6 +64,24 @@ struct SettingsView: View {
                             Text("Dark").tag(2)
                         }
                         .pickerStyle(.segmented)
+                    }
+                    .padding()
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Discovery interests").font(.title2)
+                        Text("Add genres separated by commas. CellarS uses these interests to rank available books for you.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        TextField("Fantasy, history, science", text: $preferredGenres, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .lineLimit(2...4)
+                        if isLoadingGenres { ProgressView("Loading interests…") }
+                        if let genresMessage { Text(genresMessage).foregroundStyle(.green) }
+                        if let genresError { Text(genresError).foregroundStyle(.red) }
+                        Button(isSavingGenres ? "Saving…" : "Save interests") {
+                            Task { await saveGenres() }
+                        }
+                        .disabled(isLoadingGenres || isSavingGenres)
                     }
                     .padding()
                     
@@ -255,8 +280,53 @@ struct SettingsView: View {
         } message: {
             Text("You will need to sign in again.")
         }
+        .task { await loadGenres() }
+    }
+
+    @MainActor
+    private func loadGenres() async {
+        guard auth.role == .reader, let token = auth.token else { return }
+        isLoadingGenres = true
+        defer { isLoadingGenres = false }
+        do {
+            var request = URLRequest(url: APIConfiguration.baseURL.appendingPathComponent("readers/me/preferences"))
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                throw AuthError.server("Your discovery interests could not be loaded.")
+            }
+            preferredGenres = try JSONDecoder().decode(PreferencesResponse.self, from: data).preferredGenres ?? ""
+            genresError = nil
+        } catch { genresError = error.localizedDescription }
+    }
+
+    @MainActor
+    private func saveGenres() async {
+        guard let token = auth.token else { return }
+        isSavingGenres = true
+        defer { isSavingGenres = false }
+        struct Payload: Encodable { let preferredGenres: String }
+        var request = URLRequest(url: APIConfiguration.baseURL.appendingPathComponent("readers/me/preferences"))
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try? JSONEncoder().encode(Payload(preferredGenres: preferredGenres))
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw AuthError.invalidResponse }
+            guard (200...299).contains(http.statusCode) else {
+                throw AuthError.server((try? JSONDecoder().decode(PreferencesError.self, from: data).error)
+                    ?? "Your discovery interests could not be saved.")
+            }
+            preferredGenres = try JSONDecoder().decode(PreferencesResponse.self, from: data).preferredGenres ?? ""
+            genresMessage = "Your interests are saved. Personalized lists will use them the next time you explore."
+            genresError = nil
+        } catch { genresMessage = nil; genresError = error.localizedDescription }
     }
 }
+
+private struct PreferencesResponse: Decodable { let preferredGenres: String? }
+private struct PreferencesError: Decodable { let error: String }
 
 #Preview {
     SettingsView()

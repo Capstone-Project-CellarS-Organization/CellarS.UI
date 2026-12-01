@@ -9,6 +9,8 @@ struct BrowseBooksView: View {
     @StateObject private var shelfOrder = LibraryShelfOrder()
     @State private var pendingReturn: Book?
     @State private var libraryEditMode: EditMode = .inactive
+    @State private var bookToBorrow: Book?
+    @State private var borrowServerTime: Date?
 
     enum Scope: String, CaseIterable, Identifiable {
         case all = "All Books"
@@ -97,7 +99,7 @@ struct BrowseBooksView: View {
                             .swipeActions(edge: .trailing) {
                                 if auth.role == .reader && scope == .all {
                                     Button {
-                                        Task { await libraryStore.borrow(book, token: auth.token) }
+                                        prepareBorrow(book)
                                     } label: {
                                         Label("Borrow", systemImage: "book.closed")
                                     }
@@ -113,7 +115,7 @@ struct BrowseBooksView: View {
                         }
                         .listStyle(.plain)
                         .scrollContentBackground(.hidden)
-                        .refreshable { await libraryStore.load(token: auth.token, includePersonalLibrary: auth.role == .reader) }
+                        .refreshable { await libraryStore.load(token: auth.token, userID: auth.userID, includePersonalLibrary: auth.role == .reader) }
                     }
                 }
                 .navigationTitle("Browse")
@@ -180,6 +182,13 @@ struct BrowseBooksView: View {
                 Button("OK", role: .cancel) { libraryStore.errorMessage = nil }
             } message: {
                 Text(libraryStore.errorMessage ?? "")
+            }
+            .sheet(item: $bookToBorrow) { book in
+                if let borrowServerTime {
+                    BorrowTimeframeSheet(bookTitle: book.title, serverNow: borrowServerTime) { dueAt in
+                        Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token, userID: auth.userID) }
+                    }
+                }
             }
         }
     }
@@ -325,14 +334,20 @@ struct BrowseBooksView: View {
     private func refresh() async {
         await libraryStore.load(
             token: auth.token,
+            userID: auth.userID,
             includePersonalLibrary: auth.role == .reader
         )
 
         shelfOrder.synchronize(libraryStore.library)
     }
-}
 
-#Preview {
-    BrowseBooksView()
-        .environmentObject(AuthStore())
+
+    private func prepareBorrow(_ book: Book) {
+        guard let serverNow = TrustedClock.now() else {
+            libraryStore.errorMessage = "Connect to CellarS to verify the server time before borrowing this book."
+            return
+        }
+        borrowServerTime = serverNow
+        bookToBorrow = book
+    }
 }

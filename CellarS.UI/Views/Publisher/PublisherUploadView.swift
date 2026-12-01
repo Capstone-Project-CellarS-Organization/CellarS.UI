@@ -10,7 +10,7 @@ struct PublisherUploadView: View {
     @State private var description = ""
     @State private var coverImageUrl = ""
     @State private var isbn = ""
-    @State private var publishedDate = Date()
+    @State private var publishedDate = TrustedClock.now() ?? Date()
     @State private var rightsType = "PublicDomain"
     @State private var rightsHolderName = ""
     @State private var licenseName = ""
@@ -159,6 +159,7 @@ struct PublisherUploadView: View {
                 )
                 request.httpBody = try JSONEncoder().encode(body)
                 let (data, response) = try await URLSession.shared.data(for: request)
+                TrustedClock.synchronize(from: response)
                 try validate(response, data: data)
                 pendingBookID = try JSONDecoder().decode(Book.self, from: data).id
             }
@@ -192,6 +193,7 @@ struct PublisherUploadView: View {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await URLSession.shared.upload(for: request, from: payload)
+        TrustedClock.synchronize(from: response)
         try validate(response, data: data)
     }
 
@@ -212,7 +214,7 @@ struct PublisherUploadView: View {
         description = ""
         coverImageUrl = ""
         isbn = ""
-        publishedDate = Date()
+        publishedDate = TrustedClock.now() ?? publishedDate
         rightsType = "PublicDomain"
         rightsHolderName = ""
         licenseName = ""

@@ -1,12 +1,68 @@
 import SwiftUI
 
 struct PublisherProfileView: View {
+    @EnvironmentObject private var auth: AuthStore
+    @State private var companyName = ""
+    @State private var websiteURL = ""
+    @State private var isSaving = false
+    @State private var message: String?
+    @State private var error: String?
+
     var body: some View {
-        AccountLogoutView(roleTitle: "Publisher")
+        Form {
+            Section("Publisher profile") {
+                TextField("Publisher or imprint name", text: $companyName)
+                    .textInputAutocapitalization(.words)
+                TextField("Website (optional, HTTPS)", text: $websiteURL)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .autocorrectionDisabled()
+                Text("Your reader account stays available. This profile adds publishing tools to the same sign-in.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if let message { Text(message).foregroundStyle(.green) }
+            if let error { Text(error).foregroundStyle(.red) }
+            Section {
+                Button(isSaving ? "Saving…" : "Save publisher profile") {
+                    Task { await save() }
+                }
+                .disabled(isSaving || companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                if auth.isPublisherProfile && auth.role == .reader {
+                    Button("Open publisher workspace") { auth.openPublisherWorkspace() }
+                        .buttonStyle(.borderedProminent)
+                    Button("Return to reader experience") { auth.openReaderWorkspace() }
+                }
+            }
+            Section {
+                LogoutButton { Task { await auth.logout() } }
+            }
+        }
+        .navigationTitle("Publisher profile")
+        .task {
+            await auth.loadPublisherProfile()
+            companyName = auth.publisherCompanyName
+            websiteURL = auth.publisherWebsiteURL
+        }
+    }
+
+    @MainActor
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await auth.savePublisherProfile(companyName: companyName, websiteURL: websiteURL)
+            message = "Publisher profile saved. Your reader account and library remain unchanged."
+            error = nil
+        } catch let caughtError {
+            message = nil
+            error = caughtError.localizedDescription
+        }
     }
 }
 
 #Preview {
-    PublisherProfileView()
+    NavigationStack { PublisherProfileView() }
         .environmentObject(AuthStore())
 }

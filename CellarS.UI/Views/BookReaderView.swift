@@ -11,7 +11,7 @@ struct BookReaderView: View {
     let bookID: Int
     let userID: String
     let watermark: String
-    let expiresAt: Date?
+    let expiresIn: TimeInterval?
 
     private var storageID: String {
         let identity =
@@ -47,29 +47,25 @@ struct BookReaderView: View {
                 }
             }
         }
-        .task(id: expiresAt) {
-            guard let expiresAt else { return }
+        .task(id: expiresIn) {
+            guard let expiresIn else { return }
 
-            let remaining = expiresAt.timeIntervalSinceNow
+            if expiresIn <= 0 {
+                dismiss()
+                return
+            }
 
-            if remaining > 0 {
-                do {
-                    try await Task.sleep(for: .seconds(remaining))
-                } catch {
-                    return
-                }
+            do {
+                try await Task.sleep(for: .seconds(expiresIn))
+            } catch {
+                return
             }
 
             guard !Task.isCancelled else { return }
-
-            if Date() >= expiresAt {
-                dismiss()
-            }
+            dismiss()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active,
-               let expiresAt,
-               Date() >= expiresAt {
+            if phase == .inactive || phase == .background {
                 dismiss()
             }
         }
