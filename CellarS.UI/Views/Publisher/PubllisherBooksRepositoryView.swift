@@ -14,30 +14,66 @@ struct PubllisherBooksRepositoryView: View {
     @State private var isLoading: Bool = false
     @State private var errorMessage: String?
     @State private var selectedBook: Book?
+    @State private var loadRequestID = UUID()
     
     private let baseURL = APIConfiguration.baseURL.appendingPathComponent("publisher/books")
     
     var body: some View {
         NavigationStack {
-            content
-                .navigationTitle("Uploaded Books")
-                .task {
+            VStack(spacing: 12) {
+                if let errorMessage {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(
+                            "Could not load books",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.headline)
+
+                        Text(errorMessage)
+                            .font(.subheadline)
+
+                        Button("Retry") {
+                            Task {
+                                await loadBooks()
+                            }
+                        }
+                        .disabled(isLoading)
+                    }
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: .leading
+                    )
+                    .padding()
+                    .background(
+                        Color(uiColor: .secondarySystemBackground)
+                    )
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 12)
+                    )
+                    .padding(.horizontal)
+                }
+
+                content
+            }
+            .frame(
+                maxWidth: .infinity,
+                maxHeight: .infinity
+            )
+            .navigationTitle("Uploaded Books")
+            .task(id: auth.token) {
+                await loadBooks()
+            }
+            .onDisappear {
+                // Ignore results from requests started before leaving.
+                loadRequestID = UUID()
+                isLoading = false
+            }
+            .sheet(item: $selectedBook) { book in
+                PublisherRightsEditor(book: book) {
                     await loadBooks()
                 }
-                .sheet(item: $selectedBook) { book in
-                    PublisherRightsEditor(book: book) {
-                        await loadBooks()
-                    }
-                    .environmentObject(auth)
-                }
-                .alert("Rights information", isPresented: Binding(
-                    get: { errorMessage != nil },
-                    set: { if !$0 { errorMessage = nil } }
-                )) {
-                    Button("OK", role: .cancel) { errorMessage = nil }
-                } message: {
-                    Text(errorMessage ?? "")
-                }
+                .environmentObject(auth)
+            }
         }
     }
     
@@ -45,6 +81,12 @@ struct PubllisherBooksRepositoryView: View {
     private var content: some View {
         if isLoading {
             ProgressView("Loading books...")
+        } else if books.isEmpty && errorMessage != nil {
+            Color.clear
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity
+                )
         } else if books.isEmpty {
             emptyState
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,36 +127,91 @@ struct PubllisherBooksRepositoryView: View {
     
     @MainActor
     private func loadBooks() async {
+        guard !Task.isCancelled else { return }
+
+        let requestID = UUID()
+        loadRequestID = requestID
+        errorMessage = nil
+
         guard let token = auth.token else {
-            errorMessage = "You are not logged in."
+            books = []
+            isLoading = false
+            errorMessage = "Sign in again to view your uploaded books."
             return
         }
-        
+
         isLoading = true
-        errorMessage = nil
-        
+
+        defer {
+            if loadRequestID == requestID {
+                isLoading = false
+            }
+        }
+
         do {
             var request = URLRequest(url: baseURL)
             request.httpMethod = "GET"
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            
-            let (data, response) = try await URLSession.shared.data(for: request)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.timeoutInterval = 30
+
+            request.setValue(
+                "Bearer \(token)",
+                forHTTPHeaderField: "Authorization"
+            )
+
+            let (data, response) =
+                try await URLSession.shared.data(for: request)
+
+            try Task.checkCancellation()
+
+            guard loadRequestID == requestID,
+                  auth.token == token else {
+                return
+            }
+
             guard let http = response as? HTTPURLResponse else {
                 throw AuthError.invalidResponse
             }
-            
-            if !(200...299).contains(http.statusCode) {
-                let msg = String(data: data, encoding: .utf8) ?? "Failed to load books."
-                throw AuthError.server(msg)
+
+            guard (200...299).contains(http.statusCode) else {
+                let message: String
+
+                switch http.statusCode {
+                case 401:
+                    message =
+                        "Your session has expired. Please sign in again."
+
+                case 403:
+                    message =
+                        "This account does not currently have access to publisher books."
+
+                default:
+                    message = (
+                        try? JSONDecoder().decode(
+                            RightsAPIError.self,
+                            from: data
+                        ).error
+                    ) ?? "Books could not be loaded (HTTP \(http.statusCode)). Please try again."
+                }
+
+                throw AuthError.server(message)
             }
-            
-            let decoded = try JSONDecoder().decode([Book].self, from: data)
-            books = decoded
+
+            books = try JSONDecoder().decode(
+                [Book].self,
+                from: data
+            )
         } catch {
+            guard loadRequestID == requestID,
+                  auth.token == token,
+                  !Task.isCancelled,
+                  !(error is CancellationError),
+                  (error as? URLError)?.code != .cancelled else {
+                return
+            }
+
             errorMessage = error.localizedDescription
         }
-        
-        isLoading = false
     }
 }
 

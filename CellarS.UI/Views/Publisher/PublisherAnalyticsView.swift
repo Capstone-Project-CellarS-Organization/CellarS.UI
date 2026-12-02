@@ -341,10 +341,10 @@ struct PublisherAnalyticsView: View {
         }
 
         guard let token = auth.token,
-              auth.role == .publisher else {
+              (auth.role == .publisher || auth.role == .reader) else {
             dashboard = nil
             isLoading = false
-            errorMessage = "Sign in with a publisher account."
+            errorMessage = "Sign in with a reader or publisher account."
             return
         }
 
@@ -388,16 +388,22 @@ struct PublisherAnalyticsView: View {
             }
 
             guard http.statusCode == 200 else {
-                let sessionUnavailable =
-                    http.statusCode == 401
-                    || http.statusCode == 403
-
-                errorMessage = sessionUnavailable
-                    ? "Your publisher session is unavailable. Please sign in again."
-                    : "Analytics could not load (HTTP \(http.statusCode)). Please try again."
-
-                if sessionUnavailable {
+                switch http.statusCode {
+                case 401:
                     dashboard = nil
+                    updatedAt = nil
+                    errorMessage =
+                        "Your session has expired. Please sign in again."
+
+                case 403:
+                    dashboard = nil
+                    updatedAt = nil
+                    errorMessage =
+                        "Analytics requires an active, email-verified account with a publisher profile."
+
+                default:
+                    errorMessage =
+                        "Analytics could not load (\(http.statusCode)). Please try again."
                 }
 
                 return
