@@ -23,7 +23,9 @@ struct PublisherNavigationTabView: View {
             }
 
             Tab("Profile", systemImage: "person") {
-                PublisherProfileView()
+                NavigationStack {
+                    PublisherProfileView()
+                }
             }
         }
     }
