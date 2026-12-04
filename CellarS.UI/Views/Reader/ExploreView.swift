@@ -13,6 +13,11 @@ import UIKit
 // MARK: - Explore Page
 
 struct ExploreView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var libraryStore = LibraryStore()
     @StateObject private var recommendations = RecommendationStore()
@@ -94,7 +99,7 @@ struct ExploreView: View {
                 .padding(.top, 20)
                 .padding(.bottom, 40) // Keep the last book above the floating tab bar.
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(themeBackground.ignoresSafeArea())
             .navigationTitle("Explore")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable {
@@ -533,6 +538,11 @@ private struct ExploreBookCover: View {
 
 
 private struct AdvancedDiscoveryView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
     @EnvironmentObject private var auth: AuthStore
     @State private var query = ""
     @State private var mode = "personalized"
@@ -583,7 +593,7 @@ private struct AdvancedDiscoveryView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Color(hex: 0xB7F9F5))
+            .background(themeBackground.ignoresSafeArea())
             .navigationTitle("Explore")
             .task { await loadBooks() }
         }

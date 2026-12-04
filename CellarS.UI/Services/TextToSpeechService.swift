@@ -34,12 +34,11 @@ final class TextToSpeechService: NSObject, ObservableObject {
         stop()
         let requestID = playbackRequestID
         
-        guard let url = URL(
-            string: "https://epinions-interstate-ceramic-vary.trycloudflare.com/api/tts/synthesize"
-        ) else {
-            print("TTS: Invalid backend URL")
-            return
-        }
+        let url = APIConfiguration.aiBaseURL
+                    .appendingPathComponent("tts")
+                    .appendingPathComponent("synthesize")
+
+        print("TTS endpoint:", url.absoluteString)
 
         isLoading = true
 

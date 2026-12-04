@@ -10,6 +10,13 @@
 import SwiftUI
 
 struct EducatorStudentProgressView: View {
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
     
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
@@ -77,7 +84,9 @@ struct EducatorStudentProgressView: View {
                     maxHeight: .infinity
                 )
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Student Progress")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -147,7 +156,7 @@ struct EducatorStudentProgressView: View {
         )
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(.regularMaterial)
+        .background(themeBackground)
     }
 
     // MARK: - Student List
@@ -193,6 +202,7 @@ struct EducatorStudentProgressView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
         .refreshable {
             await loadProgress()
         }

@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct PublisherProfileView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
     @EnvironmentObject private var auth: AuthStore
 
     @State private var showLogoutConfirmation = false
@@ -101,6 +106,8 @@ struct PublisherProfileView: View {
                 .disabled(isLoggingOut)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(themeBackground.ignoresSafeArea())
         .navigationTitle("Profile")
         .disabled(isLoggingOut)
         .confirmationDialog(

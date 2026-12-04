@@ -9,6 +9,7 @@ import SwiftUI
 //import SwiftUICore
 
 struct AuthContainerView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showSignUp = false
     
     var body: some View {
@@ -22,6 +23,8 @@ struct AuthContainerView: View {
             }
             .navigationTitle(showSignUp ? "Create account" : "Log In")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if showSignUp {
@@ -30,6 +33,7 @@ struct AuthContainerView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "chevron.left")
+                                    .accessibilityLabel("Back to login")
                             }
                         }
                     }

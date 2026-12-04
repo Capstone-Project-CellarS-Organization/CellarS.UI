@@ -29,6 +29,13 @@ private enum ClassSheet: Identifiable {
 }
 
 struct EduccatorClassesView: View {
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
     @EnvironmentObject private var auth: AuthStore
     @State private var classes: [EducatorClassDTO] = []
     @State private var isLoading = false
@@ -84,9 +91,13 @@ struct EduccatorClassesView: View {
                             .buttonStyle(.borderless)
                         }
                     }
+                    .scrollContentBackground(.hidden)
                     .refreshable { await load() }
                 }
             }
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("My Classes")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -146,6 +157,13 @@ private struct ClassStudentDTO: Decodable, Identifiable {
 }
 
 private struct ClassStudentListView: View {
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
     @State private var students: [ClassStudentDTO] = []
@@ -178,9 +196,13 @@ private struct ClassStudentListView: View {
                         }
                         .padding(.vertical, 4)
                     }
+                    .scrollContentBackground(.hidden)
                     .refreshable { await loadStudents() }
                 }
             }
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Class Students")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top) {
@@ -192,7 +214,7 @@ private struct ClassStudentListView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
                 .padding(.vertical, 8)
-                .background(.regularMaterial)
+                .background(themeBackground)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -223,6 +245,13 @@ private struct ClassStudentListView: View {
 }
 
 private struct CreateClassSheet: View {
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var term = ""
@@ -238,6 +267,10 @@ private struct CreateClassSheet: View {
                 }
                 .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .scrollContentBackground(.hidden)
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("New class")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
@@ -245,9 +278,26 @@ private struct CreateClassSheet: View {
 }
 
 private struct AssignBooksSheet: View {
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
     @State private var books: [Book] = []
+    @State private var searchText = ""
+
+    private var filteredBooks: [Book] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return books }
+        return books.filter {
+            $0.title.localizedCaseInsensitiveContains(query) ||
+            $0.author.localizedCaseInsensitiveContains(query)
+        }
+    }
     @State private var errorMessage: String?
     @State private var isLoading = true
     let classID: Int
@@ -255,13 +305,53 @@ private struct AssignBooksSheet: View {
 
     var body: some View {
         NavigationStack {
-            List(books) { book in
+            List(filteredBooks) { book in
                 Button { Task { await assign(book) } } label: {
                     VStack(alignment: .leading) { Text(book.title).font(.headline); Text(book.author).font(.caption).foregroundStyle(.secondary) }
                 }
             }
-            .overlay { if isLoading { ProgressView("Loading approved books…") } }
-            .navigationTitle("Assign a book")
+            .overlay {
+                if isLoading {
+                    ProgressView("Loading approved books…")
+                } else if filteredBooks.isEmpty && errorMessage == nil {
+                    ContentUnavailableView(
+                        searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No books available" : "No books found",
+                        systemImage: "magnifyingglass",
+                        description: Text("Try searching by title or author.")
+                    )
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Search by title or author", text: $searchText)
+                        .foregroundStyle(.primary)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Search books by title or author")
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(themeBackground)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .navigationTitle("Assign Books")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .task { await loadBooks() }
             .alert("Book assignment", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -287,6 +377,13 @@ private struct AssignBooksSheet: View {
 }
 
 private struct AddStudentSheet: View {
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
@@ -301,6 +398,10 @@ private struct AddStudentSheet: View {
                 Button("Add student") { Task { await add() } }
                     .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .scrollContentBackground(.hidden)
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Add student")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .alert("Add student", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {

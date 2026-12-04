@@ -23,11 +23,9 @@ final class AISimplifyService {
     
     func simplify(text: String) async throws -> String {
 
-        guard let url = URL(
-            string: "https://epinions-interstate-ceramic-vary.trycloudflare.com/api/ai/simplify"
-        ) else {
-            throw URLError(.badURL)
-        }
+        let url = APIConfiguration.aiBaseURL
+            .appendingPathComponent("ai")
+            .appendingPathComponent("simplify")
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -64,11 +62,9 @@ final class AISimplifyService {
     }
 
     func explain(text: String) async throws -> String {
-        let baseURL = "https://epinions-interstate-ceramic-vary.trycloudflare.com"
-
-        guard let url = URL(string: "\(baseURL)/api/ai/explain") else {
-            throw URLError(.badURL)
-        }
+        let url = APIConfiguration.aiBaseURL
+            .appendingPathComponent("ai")
+            .appendingPathComponent("explain")
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

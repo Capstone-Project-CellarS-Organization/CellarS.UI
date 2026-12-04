@@ -43,8 +43,10 @@ private struct RegistrationResponse: Decodable {
 enum APIConfiguration {
 #if DEBUG
     private static let defaultBaseURL = "https://cellarsreaderayata20260930.azurewebsites.net/api"
+    private static let defaultAIBaseURL = "https://plausibly-congested-uncertain.ngrok-free.dev/api"
 #else
     private static let defaultBaseURL = "https://cellarsreaderayata20260930.azurewebsites.net/api"
+    private static let defaultAIBaseURL = defaultBaseURL
 #endif
 
     static let baseURL = URL(
@@ -58,7 +60,7 @@ enum APIConfiguration {
         let url = URL(string: value),
         url.scheme == "https",
         url.host != nil else {
-            return baseURL
+            return URL(string: defaultAIBaseURL)!
         }
 
         return url

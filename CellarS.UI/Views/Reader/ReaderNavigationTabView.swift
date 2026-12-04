@@ -30,6 +30,12 @@ struct ReaderNavigationTabView: View {
 }
 
 private struct ReaderPublishingWorkspaceView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
     @State private var section = PublishingSection.upload
     @EnvironmentObject private var auth: AuthStore
     @State private var profile: PublisherProfileDTO?
@@ -67,6 +73,7 @@ private struct ReaderPublishingWorkspaceView: View {
                 publisherWorkspace
             }
         }
+        .background(themeBackground.ignoresSafeArea())
         .task { await loadProfile() }
     }
 
@@ -115,6 +122,8 @@ private struct ReaderPublishingWorkspaceView: View {
                     .disabled(isSaving || companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(themeBackground.ignoresSafeArea())
             .navigationTitle("Publisher profile")
         }
     }
@@ -146,6 +155,8 @@ private struct ReaderPublishingWorkspaceView: View {
                     .disabled(isSaving || companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(themeBackground.ignoresSafeArea())
             .navigationTitle("Publish")
         }
     }

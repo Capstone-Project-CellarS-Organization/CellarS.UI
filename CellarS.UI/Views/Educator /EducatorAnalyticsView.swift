@@ -11,6 +11,13 @@ import Charts
 
 struct EducatorAnalyticsView: View {
 
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
+
+
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.scenePhase) private var scenePhase
 
@@ -89,9 +96,9 @@ struct EducatorAnalyticsView: View {
                     maxHeight: .infinity
                 )
             }
-            .background(
-                Color(uiColor: .systemGroupedBackground)
-            )
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Analytics")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -150,7 +157,7 @@ struct EducatorAnalyticsView: View {
             alignment: .leading
         )
         .padding(16)
-        .background(.regularMaterial)
+        .background(themeBackground)
     }
 
     private var syncStatus: some View {

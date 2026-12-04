@@ -24,6 +24,11 @@ private struct PublisherBookStats: Decodable, Identifiable {
 }
 
 struct PublisherAnalyticsView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.scenePhase) private var scenePhase
 
@@ -93,7 +98,7 @@ struct PublisherAnalyticsView: View {
             .scrollContentBackground(.hidden)
             .scrollBounceBehavior(.always, axes: .vertical)
             .background(
-                Color(uiColor: .systemGroupedBackground)
+                themeBackground.ignoresSafeArea()
             )
             .navigationTitle("Analytics")
             .toolbar {

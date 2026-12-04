@@ -24,63 +24,77 @@ struct LoginView: View {
     @State private var showGoogleConsent = false
     @State private var googleError: String?
 
+    private var themeBackground: Color { colorScheme == .dark ? .black : Color(hex: 0xB7F9F5) }
+    private var brandColor: Color { colorScheme == .dark ? Color(hex: 0xB7F9F5) : Color(hex: 0x164B60) }
+    private var fieldBackground: Color { colorScheme == .dark ? Color(white: 0.16) : .white }
+
     var body: some View {
         ZStack {
-            (colorScheme == .dark ? Color.black : Color(hex: 0xF3F1EE))
+            themeBackground
                 .ignoresSafeArea(edges: .all)
 
+            ScrollView {
             VStack(spacing: 18) {
 
                 VStack(spacing: 8) {
                     Image("logo")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 200, height: 200)
-                        .foregroundStyle(.orange)
+                        .frame(width: 120, height: 120)
                 }
 
-                Text("Log In")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.blue)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
+                VStack(spacing: 6) {
+                    Text("Welcome back!")
+                        .font(.title2.bold())
+                    Text("Your next chapter starts here.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(brandColor)
+                .multilineTextAlignment(.center)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Email:")
+                    Text("Email address")
                         .font(.subheadline.bold())
 
-                    TextField("", text: $email)
+                    TextField("Enter your email", text: $email)
                         .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
-                        .padding(10)
-                        .background(colorScheme == .dark ? Color(white: 0.16) : Color.gray.opacity(0.2))
-                        .cornerRadius(4)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 50)
+                        .background(fieldBackground)
+                        .cornerRadius(12)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                        .autocorrectionDisabled()
                 }
                 .padding(.horizontal)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Password:")
+                    Text("Password")
                         .font(.subheadline.bold())
 
                     HStack {
                         Group {
                             if showPassword {
-                                TextField("", text: $password)
+                                TextField("Enter your password", text: $password)
                             } else {
-                                SecureField("", text: $password)
+                                SecureField("Enter your password", text: $password)
                             }
                         }
                         .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
-                        .padding(10)
-                        .background(colorScheme == .dark ? Color(white: 0.16) : Color.gray.opacity(0.2))
-                        .cornerRadius(4)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 50)
+                        .background(fieldBackground)
+                        .cornerRadius(12)
 
                         Button {
                             showPassword.toggle()
                         } label: {
                             Image(systemName: showPassword ? "eye.slash" : "eye")
-                                .foregroundStyle(.gray)
+                                .frame(width: 44, height: 44)
+                                .accessibilityLabel(showPassword ? "Hide password" : "Show password")
+                                .foregroundStyle(brandColor)
                         }
                     }
                 }
@@ -90,13 +104,13 @@ struct LoginView: View {
                     showPasswordReset = true
                 }
                     .font(.footnote)
-                    .foregroundStyle(.gray)
+                    .foregroundStyle(brandColor)
                     .padding(.top, 2)
 
                 HStack(spacing: 4) {
                     Text("Don't have an account?")
 
-                    Button("Click here") {
+                    Button("Sign up") {
                         withAnimation {
                             showSignUp = true
                         }
@@ -124,9 +138,9 @@ struct LoginView: View {
                 } label: {
                     Text(auth.isBusy ? "Please wait…" : "Log In")
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(.blue)
-                        .foregroundStyle(.white)
+                        .frame(minHeight: 50)
+                        .background(brandColor)
+                        .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
                         .cornerRadius(12)
                 }
                 .padding(.horizontal)
@@ -138,9 +152,11 @@ struct LoginView: View {
                 } label: {
                     Label("Continue with Google", systemImage: "g.circle.fill")
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .frame(minHeight: 50)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.plain)
+                .foregroundStyle(brandColor)
+                .background(fieldBackground, in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
                 .disabled(auth.isBusy)
 
@@ -148,11 +164,15 @@ struct LoginView: View {
                     InlineError(googleError)
                 }
 
-                Spacer()
-                Spacer()
+
             }
-            .padding(.horizontal)
-            .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 500)
+            .frame(maxWidth: .infinity)
+            .foregroundStyle(Color.primary)
+            }
+            .scrollDismissesKeyboard(.interactively)
         }
         .sheet(isPresented: $showPasswordReset) {
             PasswordResetSheet()
@@ -195,6 +215,7 @@ extension LoginView {
 }
 
 private struct PasswordResetSheet: View {
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
@@ -221,6 +242,8 @@ private struct PasswordResetSheet: View {
                     .disabled(isSending || message != nil)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background((colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)).ignoresSafeArea())
             .navigationTitle("Account recovery")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

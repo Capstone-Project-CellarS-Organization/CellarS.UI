@@ -20,6 +20,11 @@ private struct StudentClassDTO: Decodable, Identifiable {
 
 struct StudentClassView: View {
     @EnvironmentObject private var auth: AuthStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var themeBackground: Color {
+        colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5)
+    }
 
     @State private var classes: [StudentClassDTO] = []
     @State private var code = ""
@@ -76,12 +81,13 @@ struct StudentClassView: View {
                             }
                         }
                         .listStyle(.insetGrouped)
+                        .scrollContentBackground(.hidden)
                         .refreshable { await load() }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(themeBackground.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .task { await load() }
             .sheet(isPresented: $showingJoin) {
@@ -117,7 +123,7 @@ struct StudentClassView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .systemBackground))
+        .background(themeBackground)
     }
 
     private var joinSheet: some View {
@@ -140,6 +146,10 @@ struct StudentClassView: View {
                 }
                 .disabled(isJoining || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .scrollContentBackground(.hidden)
+            .background(themeBackground.ignoresSafeArea())
+            .toolbarBackground(themeBackground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Join a class")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
