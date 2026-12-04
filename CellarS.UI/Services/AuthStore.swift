@@ -418,7 +418,50 @@ final class AuthStore: ObservableObject {
     }
 
     func logout() async {
+        let logoutToken = token
         resetState()
+
+        guard let logoutToken, !logoutToken.isEmpty else {
+            return
+        }
+
+        var request = URLRequest(
+            url: baseURL.appendingPathComponent("auth/logout")
+        )
+
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        request.setValue(
+            "Bearer \(logoutToken)",
+            forHTTPHeaderField: "Authorization"
+        )
+
+        do {
+            let (_, response) = try await session.data(for: request)
+
+            guard let http = response as? HTTPURLResponse else {
+    #if DEBUG
+                print("Logout: server returned an invalid response.")
+    #endif
+                return
+            }
+
+            // A 401 means the server already rejects this token.
+            guard (200...299).contains(http.statusCode)
+                    || http.statusCode == 401 else {
+    #if DEBUG
+                print(
+                    "Logout: token revocation failed (HTTP \(http.statusCode))."
+                )
+    #endif
+                return
+            }
+        } catch {
+            // Keep the local session cleared if the server cannot be reached.
+    #if DEBUG
+            print("Logout: could not confirm token revocation with the server.")
+    #endif
+        }
     }
 
     private func send<Body: Encodable, Response: Decodable>(
