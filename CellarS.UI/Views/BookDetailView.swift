@@ -48,7 +48,8 @@ struct BookDetailView: View {
 
             await libraryStore.load(
                 token: auth.token,
-                userID: auth.userID
+                userID: auth.userID,
+                offlineBookID: book.id
             )
         }
         .onChange(of: libraryStore.errorMessage) { _, message in
@@ -236,7 +237,21 @@ struct BookDetailView: View {
     }
 
     private var isInLibrary: Bool {
-        (auth.role == .student && isAssigned) || libraryStore.library.contains { $0.id == book.id }
+        if auth.role == .student {
+            return isAssigned
+        }
+
+        guard auth.role == .reader,
+              let userID = auth.userID else {
+            return false
+        }
+
+        return libraryStore.library.contains {
+            $0.id == book.id
+        } || libraryStore.canReadOffline(
+            bookID: book.id,
+            userID: userID
+        )
     }
 
     private func addToLibrary() {
@@ -288,9 +303,6 @@ struct BookDetailView: View {
                 assignedToClass: auth.role == .student && isAssigned
             )
         } catch {
-            if error.localizedDescription.contains("expired") {
-                await libraryStore.load(token: token, userID: userID)
-            }
             alertMessage = error.localizedDescription
         }
     }

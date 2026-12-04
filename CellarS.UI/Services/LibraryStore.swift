@@ -34,7 +34,12 @@ final class LibraryStore: ObservableObject {
         removeExpiredReadingFiles()
     }
 
-    func load(token: String?, userID: String? = nil, includePersonalLibrary: Bool = true) async {
+    func load(
+        token: String?,
+        userID: String? = nil,
+        includePersonalLibrary: Bool = true,
+        offlineBookID: Int? = nil
+    ) async {
         guard let token, !token.isEmpty else {
             errorMessage = "Sign in to browse your library."
             return
@@ -45,24 +50,57 @@ final class LibraryStore: ObservableObject {
 
         do {
             books = try await request("books", token: token)
+
             if includePersonalLibrary {
-                library = try await request("reader/library", token: token)
-                if let userID { saveLoanEntitlements(library, userID: userID) }
+                library = try await request(
+                    "reader/library",
+                    token: token
+                )
+
+                if let userID {
+                    saveLoanEntitlements(
+                        library,
+                        userID: userID
+                    )
+                }
             } else {
                 library = []
             }
+
             errorMessage = nil
         } catch is CancellationError {
-            // The view's task ended. No alert is needed.
             return
-        } catch let error as URLError where error.code == .cancelled {
-            // URLSession cancelled the request. No alert is needed.
+        } catch let error as URLError
+            where error.code == .cancelled {
             return
-        } catch {
-            // A cancelled task should not publish a late error.
+        } catch let error as URLError {
             guard !Task.isCancelled else { return }
 
-            // Continue showing genuine network and server errors.
+            let connectionUnavailable = [
+                URLError.Code.notConnectedToInternet,
+                .networkConnectionLost,
+                .timedOut,
+                .cannotConnectToHost,
+                .cannotFindHost,
+                .dnsLookupFailed
+            ].contains(error.code)
+
+            if connectionUnavailable,
+               let userID,
+               let offlineBookID,
+               canReadOffline(
+                   bookID: offlineBookID,
+                   userID: userID
+               ) {
+                // This book remains readable from its saved download.
+                errorMessage = nil
+            } else {
+                errorMessage = error.localizedDescription
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+
+            // Keep genuine server and permission errors visible.
             errorMessage = error.localizedDescription
         }
     }
@@ -111,11 +149,20 @@ final class LibraryStore: ObservableObject {
 
     func downloadContent(bookID: Int, userID: String, token: String, forceRefresh: Bool = false, assignedToClass: Bool = false) async throws -> URL {
         guard let numericID = Int(userID), numericID > 0 else {
-            throw LibraryError.message("The reader account could not be identified.")
+            throw LibraryError.message(
+                "The reader account could not be identified."
+            )
         }
+        
+        var usingOfflineLoan = false
+        
         if !assignedToClass {
             do {
-                let currentLoans: [Book] = try await request("reader/library", token: token)
+                let currentLoans: [Book] = try await request(
+                    "reader/library",
+                    token: token,
+                    timeout: 5
+                )
                 library = currentLoans
                 saveLoanEntitlements(currentLoans, userID: userID)
                 guard currentLoans.contains(where: { $0.id == bookID && $0.loanDueDate != nil }) else {
@@ -123,10 +170,24 @@ final class LibraryStore: ObservableObject {
                     deleteOfflineEntitlement(bookID: bookID, userID: userID)
                     throw LibraryError.message("This book is not currently on loan to your account.")
                 }
-            } catch is URLError {
-                guard remainingLoanSeconds(bookID: bookID, userID: userID) > 0 else {
-                    removeCachedContent(bookID: bookID, userID: userID)
-                    throw LibraryError.message("Connect to the internet to verify this loan, or renew it after reconnecting.")
+            } catch let error as URLError
+                where isConnectionUnavailable(error) {
+                try Task.checkCancellation()
+
+                usingOfflineLoan = true
+
+                guard remainingLoanSeconds(
+                    bookID: bookID,
+                    userID: userID
+                ) > 0 else {
+                    removeCachedContent(
+                        bookID: bookID,
+                        userID: userID
+                    )
+
+                    throw LibraryError.message(
+                        "Connect to the internet to verify this loan, or renew it after reconnecting."
+                    )
                 }
             }
             guard remainingLoanSeconds(bookID: bookID, userID: userID) > 0 else {
@@ -143,18 +204,30 @@ final class LibraryStore: ObservableObject {
         let readingCopy = readingDirectory.appendingPathComponent("\(bookID)-\(UUID().uuidString).pdf")
 
         if !forceRefresh, FileManager.default.fileExists(atPath: protectedCopy.path) {
-            do {
-                try await checkCachedBookAccess(bookID: bookID, token: token)
-            } catch let error as LibraryError {
-                try? FileManager.default.removeItem(at: protectedCopy)
-                throw error
-            } catch {
-                // Continue with an unexpired cached loan when the device is offline.
-                if assignedToClass {
+            if !usingOfflineLoan {
+                do {
+                    try await checkCachedBookAccess(
+                        bookID: bookID,
+                        token: token
+                    )
+                } catch let error as LibraryError {
                     try? FileManager.default.removeItem(at: protectedCopy)
-                    throw LibraryError.message("Connect to the internet to verify your class assignment before reading.")
+                    throw error
+                } catch let error as URLError
+                    where isConnectionUnavailable(error) {
+                    try Task.checkCancellation()
+
+                    if assignedToClass {
+                        throw LibraryError.message(
+                            "Connect to the internet to verify your class assignment before reading."
+                        )
+                    }
+
+                    usingOfflineLoan = true
                 }
             }
+
+            try Task.checkCancellation()
 
             let encryptionKey = try cacheEncryptionKey(userID: userID)
             do {
@@ -166,6 +239,12 @@ final class LibraryStore: ObservableObject {
             } catch {
                 try? FileManager.default.removeItem(at: protectedCopy)
             }
+        }
+        
+        guard !usingOfflineLoan else {
+            throw LibraryError.message(
+                "The saved copy could not be opened. Reconnect and download this book again."
+            )
         }
 
         var request = URLRequest(url: baseURL.appendingPathComponent("books/\(bookID)/content"))
@@ -205,7 +284,7 @@ final class LibraryStore: ObservableObject {
         request.httpMethod = "HEAD"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 10
+        request.timeoutInterval = 5
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
@@ -265,6 +344,23 @@ final class LibraryStore: ObservableObject {
                 userID: userID
             )
         }
+    }
+    
+    func canReadOffline(bookID: Int, userID: String) -> Bool {
+        guard bookID > 0,
+              let numericUserID = Int(userID),
+              numericUserID > 0,
+              remainingLoanSeconds(
+                  bookID: bookID,
+                  userID: userID
+              ) > 0 else {
+            return false
+        }
+
+        let file = cacheDirectory(userID: userID)
+            .appendingPathComponent("\(bookID).sealed")
+
+        return FileManager.default.fileExists(atPath: file.path)
     }
 
     func remainingLoanSeconds(bookID: Int, userID: String) -> TimeInterval {
@@ -479,15 +575,38 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    private func request<Response: Decodable>(_ path: String, token: String) async throws -> Response {
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    private func request<Response: Decodable>(
+        _ path: String,
+        token: String,
+        timeout: TimeInterval = 60
+    ) async throws -> Response {
+        var request = URLRequest(
+            url: baseURL.appendingPathComponent(path)
+        )
+        request.setValue(
+            "Bearer \(token)",
+            forHTTPHeaderField: "Authorization"
+        )
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = timeout
 
         let (data, response) = try await session.data(for: request)
+
         captureServerTime(from: response)
         try check(response, data: data)
+
         return try JSONDecoder().decode(Response.self, from: data)
+    }
+    
+    private func isConnectionUnavailable(_ error: URLError) -> Bool {
+        [
+            URLError.Code.notConnectedToInternet,
+            .networkConnectionLost,
+            .timedOut,
+            .cannotConnectToHost,
+            .cannotFindHost,
+            .dnsLookupFailed
+        ].contains(error.code)
     }
 
     private func captureServerTime(from response: URLResponse) {
