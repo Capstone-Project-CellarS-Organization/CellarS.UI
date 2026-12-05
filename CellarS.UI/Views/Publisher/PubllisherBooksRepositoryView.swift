@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct PubllisherBooksRepositoryView: View {
+    var workspaceHeader: AnyView? = nil
+    
     @EnvironmentObject private var auth: AuthStore
     
     @State private var books: [Book] = []
@@ -59,6 +61,9 @@ struct PubllisherBooksRepositoryView: View {
                 maxWidth: .infinity,
                 maxHeight: .infinity
             )
+            .safeAreaInset(edge: .top, spacing: 0) {
+                workspaceHeader
+            }
             .navigationTitle("Uploaded Books")
             .task(id: auth.token) {
                 await loadBooks()

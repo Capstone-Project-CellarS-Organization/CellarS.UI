@@ -13,14 +13,20 @@ struct HomeView: View {
     @StateObject private var libraryStore = LibraryStore()
     @State private var searchText: String = ""
     @State private var currentIndex: Int = 0
-
+    @State private var shuffledBooks: [Book] = []
     @State private var bookToBorrow: Book?
     @State private var borrowServerTime: Date?
 
     private var visibleBooks: [Book] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return libraryStore.books }
-        return libraryStore.books.filter {
+        let query = searchText.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+
+        guard !query.isEmpty else {
+            return shuffledBooks
+        }
+
+        return shuffledBooks.filter {
             $0.title.localizedCaseInsensitiveContains(query)
                 || $0.author.localizedCaseInsensitiveContains(query)
         }
@@ -76,6 +82,9 @@ struct HomeView: View {
             .foregroundStyle(colorScheme == .dark ? .white : .black)
             .toolbarColorScheme(colorScheme, for: .navigationBar)
             .task { await libraryStore.load(token: auth.token, userID: auth.userID, includePersonalLibrary: auth.role == .reader) }
+            .onReceive(libraryStore.$books) { books in
+                shuffledBooks = Array(books.shuffled().prefix(10))
+            }
             .sheet(item: $bookToBorrow) { book in
                 if let borrowServerTime {
                     BorrowTimeframeSheet(bookTitle: book.title, serverNow: borrowServerTime) { dueAt in

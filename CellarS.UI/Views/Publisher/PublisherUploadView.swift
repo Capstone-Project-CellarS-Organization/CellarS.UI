@@ -2,6 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PublisherUploadView: View {
+    var workspaceHeader: AnyView? = nil
+    
     @EnvironmentObject private var auth: AuthStore
 
     @State private var title = ""
@@ -94,6 +96,9 @@ struct PublisherUploadView: View {
                     }
                     .disabled(!canSubmit || isSubmitting)
                 }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                workspaceHeader
             }
             .navigationTitle("Upload Book")
             .fileImporter(isPresented: $isPickingPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in

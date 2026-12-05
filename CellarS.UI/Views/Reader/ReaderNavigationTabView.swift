@@ -77,21 +77,36 @@ private struct ReaderPublishingWorkspaceView: View {
         .task { await loadProfile() }
     }
 
-    private var publisherWorkspace: some View {
-        VStack(spacing: 0) {
-            Picker("Publishing", selection: $section) {
-                Text("New book").tag(PublishingSection.upload)
-                Text("My submissions").tag(PublishingSection.submissions)
-                Text("Profile").tag(PublishingSection.profile)
-            }
-            .pickerStyle(.segmented)
-            .padding()
+    private var publishingPicker: some View {
+        Picker("Publishing", selection: $section) {
+            Text("New book")
+                .tag(PublishingSection.upload)
 
+            Text("My submissions")
+                .tag(PublishingSection.submissions)
+
+            Text("Profile")
+                .tag(PublishingSection.profile)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(themeBackground)
+    }
+
+    private var publisherWorkspace: some View {
+        Group {
             switch section {
             case .upload:
-                PublisherUploadView()
+                PublisherUploadView(
+                    workspaceHeader: AnyView(publishingPicker)
+                )
+
             case .submissions:
-                PubllisherBooksRepositoryView()
+                PubllisherBooksRepositoryView(
+                    workspaceHeader: AnyView(publishingPicker)
+                )
+
             case .profile:
                 publisherProfile
             }
@@ -124,6 +139,9 @@ private struct ReaderPublishingWorkspaceView: View {
             }
             .scrollContentBackground(.hidden)
             .background(themeBackground.ignoresSafeArea())
+            .safeAreaInset(edge: .top, spacing: 0) {
+                publishingPicker
+            }
             .navigationTitle("Publisher profile")
         }
     }
