@@ -32,6 +32,15 @@ final class ReadingProgressService {
     private var workers: Set<Key> = []
 
     private init() {}
+    
+    private var profileSnapshots: [String: [Int: ProfileReadingProgress]] = [:]
+
+    func profileSnapshot(
+        bookID: Int,
+        userID: String
+    ) -> ProfileReadingProgress? {
+        profileSnapshots[userID]?[bookID]
+    }
 
     func enqueue(bookID: Int, userID: String, page: Int,
                  totalPages: Int, auth: AuthStore) {
@@ -42,6 +51,20 @@ final class ReadingProgressService {
 
         let key = Key(userID: userID, bookID: bookID)
         let pct = (Double(page) / Double(totalPages) * 10000).rounded() / 100
+        
+        let timestamp = ISO8601DateFormatter()
+        timestamp.formatOptions = [
+            .withInternetDateTime,
+            .withFractionalSeconds
+        ]
+
+        profileSnapshots[userID, default: [:]][bookID] = ProfileReadingProgress(
+            bookId: bookID,
+            progressPct: pct,
+            currentLocation: "page:\(page)",
+            lastOpenedAt: timestamp.string(from: Date())
+        )
+        
         let payload = Payload(progressPct: pct, currentLocation: "page:\(page)")
         pending[key] = Pending(payload: payload, token: token)
         guard workers.insert(key).inserted else { return }

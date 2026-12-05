@@ -24,11 +24,17 @@ struct LibraryBookshelfView: View {
 
     private var columns: [GridItem] {
         textSize.isAccessibilitySize
-            ? [GridItem(.flexible())]
+            ? [
+                GridItem(
+                    .flexible(),
+                    alignment: .top
+                )
+            ]
             : [
                 GridItem(
                     .adaptive(minimum: 130, maximum: 190),
-                    spacing: 24
+                    spacing: 24,
+                    alignment: .top
                 )
             ]
     }
