@@ -148,6 +148,7 @@ struct LoginView: View {
                 .disabled(auth.isBusy)
 
                 Button {
+                    googleError = nil
                     showGoogleConsent = true
                 } label: {
                     Label("Continue with Google", systemImage: "g.circle.fill")
@@ -178,13 +179,21 @@ struct LoginView: View {
             PasswordResetSheet()
                 .environmentObject(auth)
         }
-        .confirmationDialog("Continue with Google", isPresented: $showGoogleConsent, titleVisibility: .visible) {
+        .alert(
+            "Continue with Google",
+            isPresented: $showGoogleConsent
+        ) {
             Button("Agree and continue") {
-                Task { await signInWithGoogle() }
+                Task {
+                    await signInWithGoogle()
+                }
             }
-            Button("Cancel", role: .cancel) { }
+
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Continuing confirms that you agree to the CellarS Terms and Privacy Policy. New Google accounts are created as Reader accounts.")
+            Text(
+                "Continuing confirms that you agree to the CellarS Terms and Privacy Policy. New Google accounts are created as Reader accounts."
+            )
         }
     }
 }
@@ -207,6 +216,9 @@ extension LoginView {
         do {
             let credential = try await GoogleOAuthClient().authenticate(clientID: clientID, callbackScheme: callbackScheme)
             try await auth.loginWithGoogle(idToken: credential.idToken, nonce: credential.nonce, agreed: true)
+            googleError = nil
+        } catch let failure as ASWebAuthenticationSessionError
+            where failure.code == .canceledLogin {
             googleError = nil
         } catch {
             googleError = error.localizedDescription
