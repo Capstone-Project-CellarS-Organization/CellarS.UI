@@ -20,12 +20,10 @@ struct BookCardView: View {
             VStack {
                 BookCoverView(
                     source: book.coverImageUrl,
+                    contentMode: .fill,
                     cornerRadius: 20
                 )
-                .frame(
-                    width: UIScreen.main.bounds.width - 100,
-                    height: 320
-                )
+                .frame(width: 220, height: 320)
                 .shadow(radius: 5, x: 5, y: 5)
                 .scrollTransition { content, phase in
                     content
@@ -60,6 +58,7 @@ struct BookCardView: View {
                         .padding(.top)
                 }
             }
+            .frame(maxWidth: .infinity)
             .onChange(of: geometry.frame(in: .global).midX) { newValue, _ in
                 let screenMid = UIScreen.main.bounds.width / 2
                 if abs(newValue - screenMid) < 50 {

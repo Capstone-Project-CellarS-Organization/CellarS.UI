@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BookDetailView: View {
     @EnvironmentObject private var auth: AuthStore
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var libraryStore = LibraryStore()
     @State private var readerURL: URL?
     @State private var isBusy = false
@@ -16,15 +17,18 @@ struct BookDetailView: View {
 
     var body: some View {
         ZStack {
-            Color(hex: 0xB7F9F5)
-                .ignoresSafeArea(edges: .top)
+            (colorScheme == .dark ? Color.black : Color(hex: 0xB7F9F5))
+                .ignoresSafeArea()
 
             ScrollView {
                 bookContent
+                    .frame(maxWidth: 760)
+                    .frame(maxWidth: .infinity)
             }
-            .navigationTitle(book.title)
+            .navigationTitle("Book Details")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .sheet(
+        .fullScreenCover(
             isPresented: $showingReader,
             onDismiss: removeTemporaryReaderFile
         ) {
@@ -61,8 +65,14 @@ struct BookDetailView: View {
 
     // MARK: - Book Content
 
+    private var panelColor: Color {
+        colorScheme == .dark
+            ? Color(uiColor: .secondarySystemBackground)
+            : Color.white.opacity(0.5)
+    }
+
     private var bookContent: some View {
-        VStack {
+        VStack(alignment: .leading, spacing: 24) {
             BookHeaderView(
                 book: book,
                 isReader: auth.role == .reader
@@ -72,12 +82,29 @@ struct BookDetailView: View {
                 onRead: openBook,
                 onDownload: downloadBook
             )
-            .padding(.horizontal)
-            .padding(.top)
+            .disabled(isBusy)
+            .padding(20)
+            .background(
+                panelColor,
+                in: RoundedRectangle(cornerRadius: 24)
+            )
 
-            Text(book.description ?? "No description available.")
-                .font(.subheadline)
-                .padding()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("About this book")
+                    .readerFont(.headline)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(book.description ?? "No description available.")
+                    .readerFont(.body)
+                    .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+            .background(
+                panelColor,
+                in: RoundedRectangle(cornerRadius: 24)
+            )
 
             rightsSection
             discoverySection
@@ -85,9 +112,11 @@ struct BookDetailView: View {
 
             if isBusy {
                 ProgressView("Getting your book...")
-                    .padding()
+                    .frame(maxWidth: .infinity)
             }
         }
+        .padding(20)
+        .padding(.bottom, 20)
     }
 
     // MARK: - Rights Information
