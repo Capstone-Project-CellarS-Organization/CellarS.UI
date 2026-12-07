@@ -116,11 +116,23 @@ struct AccountViewMinimal: View {
         }
     }
 
+    @MainActor
     private var avatarPicker: some View {
-        PhotosPicker(selection: $selectedPhoto, matching: .images) {
+        let imageData = pictureStore.imageData
+        let isBusy = pictureStore.isLoading || pictureStore.isSaving
+        let borderColor = themeBackground
+        let isDisabled = auth.token == nil
+            || isBusy
+            || selectedPhoto != nil
+
+        return PhotosPicker(
+            selection: $selectedPhoto,
+            matching: .images
+        ) {
             ZStack(alignment: .bottomTrailing) {
                 Group {
-                    if let data = pictureStore.imageData, let image = UIImage(data: data) {
+                    if let data = imageData,
+                       let image = UIImage(data: data) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
@@ -134,7 +146,7 @@ struct AccountViewMinimal: View {
                 .frame(width: 100, height: 100)
                 .clipShape(Circle())
                 .overlay {
-                    if pictureStore.isLoading || pictureStore.isSaving {
+                    if isBusy {
                         Circle().fill(.ultraThinMaterial)
                         ProgressView()
                     }
@@ -144,12 +156,18 @@ struct AccountViewMinimal: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 32, height: 32)
-                    .background(Color(hex: 0x164B60), in: Circle())
-                    .overlay { Circle().strokeBorder(themeBackground, lineWidth: 2) }
+                    .background(
+                        Color(hex: 0x164B60),
+                        in: Circle()
+                    )
+                    .overlay {
+                        Circle()
+                            .strokeBorder(borderColor, lineWidth: 2)
+                    }
             }
         }
         .buttonStyle(.plain)
-        .disabled(auth.token == nil || pictureStore.isLoading || pictureStore.isSaving || selectedPhoto != nil)
+        .disabled(isDisabled)
         .accessibilityLabel("Change profile picture")
         .accessibilityHint("Choose a photo from your library")
     }
