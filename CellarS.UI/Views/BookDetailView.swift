@@ -8,9 +8,8 @@ struct BookDetailView: View {
     @State private var isBusy = false
     @State private var alertMessage: String?
     @State private var showingReader = false
-
-    @State private var borrowServerTime: Date?
-    @State private var showBorrowSheet = false
+    
+    @State private var borrowPresentation: BorrowPresentation?
 
     let book: Book
     var isAssigned = false
@@ -34,8 +33,20 @@ struct BookDetailView: View {
         ) {
             readerSheet
         }
-        .sheet(isPresented: $showBorrowSheet) {
-            borrowSheet
+        .sheet(item: $borrowPresentation) { presentation in
+            BorrowTimeframeSheet(
+                bookTitle: presentation.book.title,
+                serverNow: presentation.serverNow
+            ) { dueAt in
+                Task {
+                    await libraryStore.borrow(
+                        presentation.book,
+                        dueAt: dueAt,
+                        token: auth.token,
+                        userID: auth.userID
+                    )
+                }
+            }
         }
         .alert("Book", isPresented: Binding(
             get: { alertMessage != nil },
@@ -244,27 +255,6 @@ struct BookDetailView: View {
         }
     }
 
-    // MARK: - Borrow Sheet
-
-    @ViewBuilder
-    private var borrowSheet: some View {
-        if let borrowServerTime {
-            BorrowTimeframeSheet(
-                bookTitle: book.title,
-                serverNow: borrowServerTime
-            ) { dueAt in
-                Task {
-                    await libraryStore.borrow(
-                        book,
-                        dueAt: dueAt,
-                        token: auth.token,
-                        userID: auth.userID
-                    )
-                }
-            }
-        }
-    }
-
     private var isInLibrary: Bool {
         if auth.role == .student {
             return isAssigned
@@ -288,8 +278,11 @@ struct BookDetailView: View {
             alertMessage = "Connect to CellarS to verify the return time."
             return
         }
-        borrowServerTime = serverNow
-        showBorrowSheet = true
+
+        borrowPresentation = BorrowPresentation(
+            book: book,
+            serverNow: serverNow
+        )
     }
 
     private func openBook() {
@@ -340,6 +333,12 @@ struct BookDetailView: View {
 #Preview {
     BookDetailView(book: sampleBooks[0])
         .environmentObject(AuthStore())
+}
+
+struct BorrowPresentation: Identifiable {
+    let id = UUID()
+    let book: Book
+    let serverNow: Date
 }
 
 struct BorrowTimeframeSheet: View {

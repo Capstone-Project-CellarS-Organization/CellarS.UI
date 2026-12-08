@@ -14,8 +14,7 @@ struct HomeView: View {
     @State private var searchText: String = ""
     @State private var currentIndex: Int = 0
     @State private var shuffledBooks: [Book] = []
-    @State private var bookToBorrow: Book?
-    @State private var borrowServerTime: Date?
+    @State private var borrowPresentation: BorrowPresentation?
 
     private var visibleBooks: [Book] {
         let query = searchText.trimmingCharacters(
@@ -85,10 +84,18 @@ struct HomeView: View {
             .onReceive(libraryStore.$books) { books in
                 shuffledBooks = Array(books.shuffled().prefix(10))
             }
-            .sheet(item: $bookToBorrow) { book in
-                if let borrowServerTime {
-                    BorrowTimeframeSheet(bookTitle: book.title, serverNow: borrowServerTime) { dueAt in
-                        Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token, userID: auth.userID) }
+            .sheet(item: $borrowPresentation) { presentation in
+                BorrowTimeframeSheet(
+                    bookTitle: presentation.book.title,
+                    serverNow: presentation.serverNow
+                ) { dueAt in
+                    Task {
+                        await libraryStore.borrow(
+                            presentation.book,
+                            dueAt: dueAt,
+                            token: auth.token,
+                            userID: auth.userID
+                        )
                     }
                 }
             }
@@ -106,11 +113,15 @@ struct HomeView: View {
     
     private func prepareBorrow(_ book: Book) {
         guard let serverNow = TrustedClock.now() else {
-            libraryStore.errorMessage = "Connect to CellarS to verify the server time before borrowing this book."
+            libraryStore.errorMessage =
+                "Connect to CellarS to verify the server time before borrowing this book."
             return
         }
-        borrowServerTime = serverNow
-        bookToBorrow = book
+
+        borrowPresentation = BorrowPresentation(
+            book: book,
+            serverNow: serverNow
+        )
     }
 
     // MARK: - Subviews

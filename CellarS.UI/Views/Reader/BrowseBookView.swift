@@ -9,8 +9,7 @@ struct BrowseBooksView: View {
     @StateObject private var shelfOrder = LibraryShelfOrder()
     @State private var pendingReturn: Book?
     @State private var libraryEditMode: EditMode = .inactive
-    @State private var bookToBorrow: Book?
-    @State private var borrowServerTime: Date?
+    @State private var borrowPresentation: BorrowPresentation?
 
     enum Scope: String, CaseIterable, Identifiable {
         case all = "All Books"
@@ -183,10 +182,18 @@ struct BrowseBooksView: View {
             } message: {
                 Text(libraryStore.errorMessage ?? "")
             }
-            .sheet(item: $bookToBorrow) { book in
-                if let borrowServerTime {
-                    BorrowTimeframeSheet(bookTitle: book.title, serverNow: borrowServerTime) { dueAt in
-                        Task { await libraryStore.borrow(book, dueAt: dueAt, token: auth.token, userID: auth.userID) }
+            .sheet(item: $borrowPresentation) { presentation in
+                BorrowTimeframeSheet(
+                    bookTitle: presentation.book.title,
+                    serverNow: presentation.serverNow
+                ) { dueAt in
+                    Task {
+                        await libraryStore.borrow(
+                            presentation.book,
+                            dueAt: dueAt,
+                            token: auth.token,
+                            userID: auth.userID
+                        )
                     }
                 }
             }
@@ -344,10 +351,14 @@ struct BrowseBooksView: View {
 
     private func prepareBorrow(_ book: Book) {
         guard let serverNow = TrustedClock.now() else {
-            libraryStore.errorMessage = "Connect to CellarS to verify the server time before borrowing this book."
+            libraryStore.errorMessage =
+                "Connect to CellarS to verify the server time before borrowing this book."
             return
         }
-        borrowServerTime = serverNow
-        bookToBorrow = book
+
+        borrowPresentation = BorrowPresentation(
+            book: book,
+            serverNow: serverNow
+        )
     }
 }
