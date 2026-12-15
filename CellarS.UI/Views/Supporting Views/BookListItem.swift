@@ -11,11 +11,8 @@ struct BookListItem: View {
     let book: Book
     var body: some View {
         HStack(spacing: 12) {
-            Image(book.image)
-                .resizable()
-                .scaledToFit()
+            BookCoverView(source: book.coverImageUrl)
                 .frame(width: 56, height: 84)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
                 .shadow(radius: 2)
 
             VStack(alignment: .leading, spacing: 4) {

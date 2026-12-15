@@ -16,10 +16,12 @@ struct AdminNavigationTabView: View {
             Tab("Books", systemImage: "book") {
                 BookManagementView()
             }
+            Tab("Pending", systemImage: "exclamationmark.triangle") {
+                PendingBooksView()
+            }
+            Tab("Profile", systemImage: "person.crop.circle") {
+                AdminProfileView()
+            }
         }
     }
-}
-
-#Preview {
-    AdminNavigationTabView()
 }

@@ -8,15 +8,23 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var auth = AuthStore()
-    
+    @EnvironmentObject private var auth: AuthStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if auth.isAuthenticated {
-                switch auth.currentUser?.role {
+                if auth.role == .reader && auth.isViewingPublisherWorkspace {
+                    PublisherNavigationTabView()
+                } else {
+                switch auth.role {
                 case .reader:
                     ReaderNavigationTabView()
+                        .readerFont()
+                        .environment(
+                            \.readerFontChoice,
+                            auth.fontPreference
+                        )
                 case .student:
                     StudentNavigationTabView()
                 case .educator:
@@ -25,17 +33,29 @@ struct ContentView: View {
                     PublisherNavigationTabView()
                 case .admin:
                     AdminNavigationTabView()
-                default:
-                    ReaderNavigationTabView()
+                }
                 }
             } else {
                 AuthContainerView()
             }
         }
         .environmentObject(auth)
+        .task(id: auth.userID) {
+            if auth.userID != nil { await auth.loadPublisherProfile() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await auth.refreshSession()
+                }
+            }
+        }
     }
 }
 
 #Preview {
     ContentView()
+        .environmentObject(
+            AuthStore(baseURL: APIConfiguration.baseURL)
+        )
 }
